@@ -62,7 +62,11 @@ impl Transport for Site {
     fn resolve(&mut self, h: &str) -> Result<Vec<IpAddr>, Self::Error> {
         self.dns.push(h.into());
         self.now += self.latency;
-        Ok(vec!["8.8.8.8".parse().unwrap()])
+        let mut ips = vec!["8.8.8.8".parse().unwrap()];
+        if h == "mixed.test" {
+            ips.push("127.0.0.1".parse().unwrap());
+        }
+        Ok(ips)
     }
     fn get(&mut self, r: Request) -> Result<Response, Self::Error> {
         let key = r.host + &r.path;
@@ -160,97 +164,6 @@ fn aliases() {
     let r = s.run(opts());
     assert_eq!((r.documents, r.duplicates, r.failures), (2, 1, 2));
 }
-#[test]
-fn scope() {
-    for path in [ROB, "a.test/"] {
-        let mut s = site();
-        s.add(path, 302, B);
-        let r = s.run(opts());
-        assert_eq!(r.failures, 1);
-        assert_eq!(s.dns, ["a.test"]);
-    }
-}
-#[test]
-fn pacing() {
-    let mut s = site();
-    s.add(
-        ROB,
-        200,
-        "User-agent: *\nCrawl-delay: 15\nUser-agent: Sourcier\nCrawl-delay: 1.5001\nCrawl-delay: 1",
-    );
-    s.add("a.test/one", 429, "");
-    let r = s.run(opts());
-    assert_eq!(
-        s.log.iter().map(|x| x.1).collect::<Vec<_>>(),
-        [0, 1501, 3002, 4503]
-    );
-    assert_eq!(r.stopped.len(), 1);
-}
-#[test]
-fn retire() {
-    for (status, body) in [
-        (429, ""),
-        (503, ""),
-        (200, "NaN"),
-        (200, "31536000"),
-        (200, "18446744073709551616"),
-    ] {
-        let mut s = site();
-        s.add(ROB, status, &format!("User-agent: *\nCrawl-delay: {body}"));
-        let r = s.run(opts());
-        assert_eq!(s.log.len(), 1);
-        assert_eq!(r.stopped.len(), 1);
-    }
-}
-#[test]
-fn deadline() {
-    for latency in [0, 600, 1000] {
-        let mut s = site();
-        s.latency = Duration::from_millis(latency);
-        let mut o = opts();
-        o.budget = Duration::from_secs(1);
-        assert_eq!(s.run(o).end, End::Time);
-        assert!(s.log.len() <= 1);
-        if latency == 0 {
-            assert_eq!(s.now, Duration::ZERO);
-        }
-    }
-}
-#[test]
-fn maps() {
-    let mut s = site();
-    s.add(ROB, 200, "Sitemap: https://a.test/i.xml");
-    s.add(
-        "a.test/i.xml",
-        200,
-        "<sitemapindex><sitemap><loc>https://a.test/m.xml</loc></sitemap></sitemapindex>",
-    );
-    s.add("a.test/m.xml",200,"<urlset xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'><url><loc>https://a.test/p?a&amp;b</loc></url></urlset>");
-    let mut o = opts();
-    o.sitemaps = Some(SitemapLimits {
-        files: 3,
-        bytes: 1024,
-        entries: 4,
-    });
-    let r = s.run(o);
-    assert_eq!(r.maps, 2);
-    assert_eq!(
-        s.log
-            .iter()
-            .skip(1)
-            .step_by(2)
-            .map(|p| p.0.as_str())
-            .collect::<Vec<_>>(),
-        [
-            "a.test/",
-            "a.test/i.xml",
-            "a.test/m.xml",
-            "a.test/one",
-            "a.test/two",
-            "a.test/p?a&b",
-            "a.test/three"
-        ]
-    );
-}
 mod limits;
+mod policy;
 mod sitemap;

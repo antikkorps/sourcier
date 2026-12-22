@@ -9,6 +9,8 @@ pub(super) struct Rules<'a> {
     rank: u8,
     current: u8,
     in_rules: bool,
+    delay_group: u8,
+    after_delay: bool,
     best: Option<(usize, bool)>,
 }
 impl<'a> Rules<'a> {
@@ -20,6 +22,11 @@ impl<'a> Rules<'a> {
             self.current = 0;
             self.in_rules = false;
         }
+        // RFC 9309 extension lines must never end the group for path rules.
+        if self.after_delay {
+            self.delay_group = 0;
+            self.after_delay = false;
+        }
         let token = name
             .split(|c: char| !c.is_ascii_alphabetic() && c != '-' && c != '_')
             .next()
@@ -30,6 +37,7 @@ impl<'a> Rules<'a> {
             u8::from(name == "*")
         };
         self.current = self.current.max(rank);
+        self.delay_group = self.delay_group.max(rank);
         if rank > self.rank {
             self.rank = rank;
             self.best = None;
@@ -50,8 +58,8 @@ impl<'a> Rules<'a> {
             return;
         }
         if key.eq_ignore_ascii_case("crawl-delay") {
-            self.in_rules = true;
-            if self.current != 0 && self.current == self.rank {
+            self.after_delay = true;
+            if self.delay_group != 0 && self.delay_group == self.rank {
                 let old = self.delay.unwrap_or(Ok(Duration::ZERO));
                 self.delay = Some(old.and_then(|v| delay(value).map(|d| d.max(v))));
             }
@@ -62,6 +70,10 @@ impl<'a> Rules<'a> {
             return;
         }
         self.in_rules = true;
+        self.after_delay = true;
+        self.path(value, path, allow);
+    }
+    fn path(&mut self, value: &str, path: &str, allow: bool) {
         if self.current == 0 || self.current != self.rank || !value.starts_with(['/', '*']) {
             return;
         }

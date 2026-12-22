@@ -68,3 +68,39 @@ fn cycles_and_gzip() {
     file.cut = true;
     assert_eq!(s.run(o).maps_skipped, 1);
 }
+#[test]
+fn maps() {
+    let mut s = site();
+    s.add(ROB, 200, "Sitemap: https://a.test/i.xml");
+    s.add(
+        "a.test/i.xml",
+        200,
+        "<sitemapindex><sitemap><loc>https://a.test/m.xml</loc></sitemap></sitemapindex>",
+    );
+    s.add("a.test/m.xml",200,"<urlset xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'><url><loc>https://a.test/p?a&amp;b</loc></url></urlset>");
+    let mut o = opts();
+    o.sitemaps = Some(SitemapLimits {
+        files: 3,
+        bytes: 1024,
+        entries: 4,
+    });
+    let r = s.run(o);
+    assert_eq!(r.maps, 2);
+    assert_eq!(
+        s.log
+            .iter()
+            .skip(1)
+            .step_by(2)
+            .map(|p| p.0.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "a.test/",
+            "a.test/i.xml",
+            "a.test/m.xml",
+            "a.test/one",
+            "a.test/two",
+            "a.test/p?a&b",
+            "a.test/three"
+        ]
+    );
+}
