@@ -7,6 +7,7 @@ fn read(bytes: &[u8], passage: usize) -> Document {
         -1,
         Limits {
             page: 1024,
+            depth: 64,
             url: 6,
             passage,
         },
@@ -70,6 +71,7 @@ fn fingerprint() {
 }
 const LIMITS: Limits = Limits {
     page: 100,
+    depth: 64,
     url: 6,
     passage: 4,
 };

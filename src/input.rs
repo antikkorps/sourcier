@@ -1,14 +1,23 @@
 use crate::ExtractError;
-use html5ever::Attribute;
+use crate::tree::{Node, Tree};
+use html5ever::{Attribute, parse_document, tendril::TendrilSink};
 
-pub fn decode(bytes: &[u8]) -> Result<&str, ExtractError> {
+pub fn parse(bytes: &[u8], limit: usize) -> Result<Vec<Node>, ExtractError> {
     if bytes.starts_with(&[255, 254]) || bytes.starts_with(&[254, 255]) {
         return Err(ExtractError::UnsupportedEncoding);
     }
-    if bytes.contains(&0) {
-        return Err(ExtractError::InvalidPage);
+    let mut parser = parse_document(Tree::new(limit), Default::default());
+    // An ASCII delimiter cannot split UTF-8. Only the parser decides whether it
+    // closes a tag. Stop before decoding the next piece if the sink saw overflow.
+    for piece in bytes.split_inclusive(|&byte| byte == b'>') {
+        if piece.contains(&0) {
+            return Err(ExtractError::InvalidPage);
+        }
+        let text = str::from_utf8(piece).map_err(|_| ExtractError::InvalidUtf8)?;
+        parser.process(text.into());
+        parser.tokenizer.sink.sink.check_depth()?;
     }
-    str::from_utf8(bytes).map_err(|_| ExtractError::InvalidUtf8)
+    parser.finish()
 }
 
 fn unsupported(label: &str) -> bool {
@@ -37,7 +46,7 @@ pub fn rejects_meta(attrs: &[Attribute]) -> bool {
 }
 
 pub fn validate(bytes: &[u8], url: &str, limits: crate::Limits) -> Result<(), ExtractError> {
-    if limits.page == 0 || limits.url == 0 || limits.passage < 4 {
+    if limits.depth == 0 || limits.page == 0 || limits.url == 0 || limits.passage < 4 {
         return Err(ExtractError::InvalidLimits);
     }
     if url.is_empty() {

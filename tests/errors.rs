@@ -7,6 +7,7 @@ fn errors_explain_the_failure() {
         &EmptyUrl,
         &UrlTooLong,
         &PageTooLarge,
+        &TooDeep,
         &InvalidPage,
         &UnsupportedEncoding,
         &InvalidUtf8,

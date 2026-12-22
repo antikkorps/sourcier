@@ -4,10 +4,9 @@ mod passages;
 mod text;
 mod tree;
 
-use html5ever::{parse_document, tendril::TendrilSink};
 use sha2::{Digest, Sha256};
 
-/// Inclusive byte limits.
+/// Inclusive input and passage limits.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
     /// Maximum raw HTML length.
@@ -16,6 +15,8 @@ pub struct Limits {
     pub url: usize,
     /// Maximum passage length, at least four.
     pub passage: usize,
+    /// Maximum element depth, counting the HTML root as one and including implicit elements.
+    pub depth: usize,
 }
 
 /// Shared source metadata and passages in reading order.
@@ -57,6 +58,8 @@ pub enum ExtractError {
     UrlTooLong,
     /// HTML exceeds the byte limit.
     PageTooLarge,
+    /// Element nesting exceeds the depth limit.
+    TooDeep,
     /// Empty input or embedded NUL.
     InvalidPage,
     /// The page declares a different character set.
@@ -73,14 +76,11 @@ pub fn extract(
     limits: Limits,
 ) -> Result<Document, ExtractError> {
     input::validate(html, url, limits)?;
+    let nodes = input::parse(html, limits.depth)?;
     let mut page_sha256 = String::with_capacity(64);
     for byte in Sha256::digest(html) {
         use std::fmt::Write;
         let _ = write!(page_sha256, "{byte:02x}");
-    }
-    let nodes = parse_document(tree::Tree::new(), Default::default()).one(input::decode(html)?);
-    if nodes.iter().any(|n| n.unsupported) {
-        return Err(ExtractError::UnsupportedEncoding);
     }
     let extracted_text = text::body(&nodes);
     let passages = passages::split(&extracted_text, limits.passage);
@@ -105,6 +105,7 @@ impl std::fmt::Display for ExtractError {
             Self::EmptyUrl => "missing page URL",
             Self::UrlTooLong => "URL exceeds the byte limit",
             Self::PageTooLarge => "page exceeds the byte limit",
+            Self::TooDeep => "element nesting exceeds the depth limit",
             Self::InvalidPage => "empty page or embedded NUL",
             Self::UnsupportedEncoding => "page declares an encoding other than UTF-8",
             Self::InvalidUtf8 => "invalid UTF-8 byte sequence",
