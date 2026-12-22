@@ -629,8 +629,10 @@ written in any language: this is how another tool takes them in.
    line carries `"schema":"sourcier-v1"`. `before` holds the characters of
    the extracted text between the previous passage and this one (a space
    at a cut, a line end between blocks): a caller tells a cut from a new
-   block, and every `before` and `text` put end to end give the extracted
-   text back, which is not printed otherwise.
+   block. The document line also holds `after`, what follows the last
+   passage (a trailing no-break space in a `pre`, or the whole text when
+   there is no passage): every `before` and `text` put end to end, then
+   `after`, give the extracted text back, which is not printed otherwise.
 3. **A format that is kept.** The fields and their order are fixed and
    written in `docs/OUTPUT.md` with an example. Changing them means a new
    schema name, never a silent edit. The same input gives the same bytes on
