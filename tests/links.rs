@@ -126,3 +126,26 @@ fn legacy_query_and_label() {
     assert_eq!(d.links[0].text, "é");
     assert_eq!(d.links[0].end, 2);
 }
+
+#[test]
+fn indexes() {
+    for size in [2500, 5000, 10000, 10001] {
+        let html = "<li><a href='entry'>entry</a></li>".repeat(size);
+        let result = extract(html.as_bytes(), PAGE, 0, Limits { passage: 240, ..L });
+        if size > L.links {
+            assert_eq!(result.unwrap_err(), ExtractError::TooManyLinks);
+        } else {
+            let d = result.unwrap();
+            assert_eq!(d.links.len(), size);
+            assert_eq!(d.links.last().unwrap().end, d.extracted_text.len());
+        }
+    }
+}
+
+#[test]
+fn limit_counts_only_words() {
+    let html = "<a href=x>X</a><a href=y> </a><a href=z><img alt=Y></a>tail";
+    let d = extract(html.as_bytes(), PAGE, 0, Limits { links: 1, ..L }).unwrap();
+    assert_eq!(d.links.len(), 1);
+    assert_eq!(d.links[0].text, "X");
+}

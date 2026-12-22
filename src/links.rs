@@ -68,62 +68,91 @@ struct Span<'a> {
     end: usize,
 }
 
-enum Visit {
-    Enter(usize),
-    Close(usize),
+enum Event<'a> {
+    Open(&'a Target),
+    Close,
+    Text(usize),
+}
+
+fn events(nodes: &[Node]) -> impl Iterator<Item = Event<'_>> {
+    let mut stack = Vec::new();
+    if let Some(root) = nodes.iter().find(|n| n.tag() == "body") {
+        stack.push(Some(root));
+    }
+    std::iter::from_fn(move || {
+        loop {
+            let Some(node) = stack.pop()? else {
+                return Some(Event::Close);
+            };
+            if EXCLUDED.contains(&node.tag()) {
+                continue;
+            }
+            let anchor = node.target.as_deref().filter(|_| node.tag() == "a");
+            if anchor.is_some() {
+                stack.push(None)
+            }
+            stack.extend(node.children.iter().rev().map(|&i| Some(&nodes[i])));
+            if let Some(target) = anchor {
+                return Some(Event::Open(target));
+            }
+            let count = node.text.chars().filter(|c| !c.is_whitespace()).count();
+            if count > 0 {
+                return Some(Event::Text(count));
+            }
+        }
+    })
+}
+
+fn close(found: &mut Vec<Span>, index: usize, end: usize) {
+    // An empty anchor can have no text-bearing descendants.
+    if end <= found[index].start {
+        found.pop();
+    } else {
+        found[index].end = end;
+    }
 }
 
 // Normalization changes only whitespace. Match the remaining characters in one
 // forward pass, even when the same label occurs thousands of times.
 fn spans<'a>(nodes: &'a [Node], text: &str, limit: usize) -> Result<Vec<Span<'a>>, ExtractError> {
-    let Some(root) = nodes.iter().position(|n| n.tag() == "body") else {
-        return Ok(vec![]);
-    };
-    let mut stack = vec![Visit::Enter(root)];
-    let mut chars = text
-        .char_indices()
-        .filter(|(_, c)| !c.is_whitespace())
-        .peekable();
+    let visible = text.char_indices().filter(|(_, c)| !c.is_whitespace());
+    let mut chars = visible.peekable();
     let mut end = 0;
     let mut found: Vec<Span> = vec![];
-    while let Some(event) = stack.pop() {
-        let i = match event {
-            Visit::Close(index) => {
-                if end <= found[index].start {
-                    found.pop();
-                } else {
-                    found[index].end = end;
+    let mut open = vec![];
+    for event in events(nodes) {
+        match event {
+            Event::Open(target) => {
+                let start = chars.peek().map_or(text.len(), |(i, _)| *i);
+                open.push(found.len());
+                found.push(Span {
+                    target,
+                    start,
+                    end: 0,
+                });
+            }
+            Event::Close => {
+                let index = open.pop().expect("paired tree events");
+                close(&mut found, index, end);
+            }
+            Event::Text(count) => {
+                if found.len() > limit {
+                    return Err(ExtractError::TooManyLinks);
                 }
-                continue;
-            }
-            Visit::Enter(i) => i,
-        };
-        let node = &nodes[i];
-        if EXCLUDED.contains(&node.tag()) {
-            continue;
-        }
-        if node.tag() == "a"
-            && let Some(target) = node.target.as_deref()
-        {
-            stack.push(Visit::Close(found.len()));
-            let start = chars.peek().map_or(text.len(), |(i, _)| *i);
-            found.push(Span {
-                target,
-                start,
-                end: 0,
-            });
-        }
-        for _ in node.text.chars().filter(|c| !c.is_whitespace()) {
-            if found.len() > limit {
-                return Err(ExtractError::TooManyLinks);
-            }
-            if let Some((pos, c)) = chars.next() {
-                end = pos + c.len_utf8();
+                if let Some((pos, c)) = chars.nth(count - 1) {
+                    end = pos + c.len_utf8();
+                }
             }
         }
-        stack.extend(node.children.iter().rev().copied().map(Visit::Enter));
     }
     Ok(found)
+}
+
+fn eligible(url: &Url, page: Option<&Url>) -> bool {
+    matches!(url.scheme(), "http" | "https")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && page != Some(url)
 }
 
 pub(crate) fn read(
@@ -147,11 +176,7 @@ pub(crate) fn read(
         let Some(url) = resolve(base.as_ref().or(page.as_ref()), &target.href, codec) else {
             continue;
         };
-        if !matches!(url.scheme(), "http" | "https")
-            || !url.username().is_empty()
-            || url.password().is_some()
-            || page.as_ref() == Some(&url)
-        {
+        if !eligible(&url, page.as_ref()) {
             continue;
         }
         if url.as_str().len() > limits.url {
@@ -159,7 +184,8 @@ pub(crate) fn read(
             continue;
         }
         links.push(Link {
-            url: url.into(),
+            // Discard spare capacity from a long base or removed fragment.
+            url: url.as_str().to_owned(),
             start,
             end,
             text: text[start..end].into(),
