@@ -472,7 +472,12 @@ In this order, the first that applies:
    or big endian;
 2. the `charset` of the `Content-Type` header, when the page was fetched;
 3. a `meta` declaration found in the first 1,024 bytes of the page, by
-   either form (`charset`, or `http-equiv="Content-Type"`);
+   either form (`charset`, or `http-equiv="Content-Type"`), as the prescan
+   of the HTML standard finds it and with no departure from it: the aim is
+   to decode the page as a browser does, so that the text extracted is the
+   text a reader sees. What the prescan sees inside a script or a template
+   counts; what it skips (a comment) does not. If the standard reads an
+   encoding from a leading XML declaration, so does Sourcier;
 4. otherwise UTF-8.
 
 There is no guessing: no statistics on the bytes, nothing taken from the
@@ -491,10 +496,12 @@ page that declares nothing and is not valid UTF-8 is an error, as today.
    order mark wins over the header, the header over a `meta`. A `meta` that
    declares UTF-16 is read as declaring UTF-8, as the HTML standard asks:
    the bytes that spell the declaration are not UTF-16.
-3. **Decoding.** The page is decoded to text before it is parsed. A byte
-   sequence that is not valid in the encoding is an error, not a
-   replacement character: nothing is extracted from a page partly
-   misread. A byte order mark is not part of the text.
+3. **Decoding.** The page is decoded as it is parsed. A byte sequence
+   that is not valid in the encoding is an error, not a replacement
+   character: nothing is extracted from a page partly misread. A byte
+   order mark is not part of the text. The label decides: UTF-8 bytes
+   declared as another encoding are read as declared. When a page has
+   several faults, the error is the first one met in reading order.
 4. **What does not change.** `page_sha256` is still computed on the bytes
    received. Offsets still point into the extracted text. Every behaviour
    of stage 1 holds on the decoded text; a UTF-8 page gives the same
@@ -502,13 +509,14 @@ page that declares nothing and is not valid UTF-8 is an error, as today.
 5. **What is reported.** The document says which encoding was used, by its
    name in the standard, and what decided it (mark, header, `meta` or
    default).
-6. **Bounded.** The page limit counts the bytes received. The plan says by
-   how much decoding can grow them at most, and the tag, passage and depth
+6. **Bounded.** The page limit counts the bytes received. Decoding can
+   grow them up to three times, which the documentation of the limit says, and the tag, passage and depth
    limits apply to the decoded text. The time stays in proportion to the
    size of the page.
 7. **Fetching.** Stage 2a no longer refuses a `charset` other than UTF-8 in
    the `Content-Type`: it hands the label to the extraction, which applies
-   the rules above. A label that is not a valid token is refused as before.
+   the rules above. A label that is not a valid token is an invalid
+   header, even when a byte order mark would have won.
 
 ### Shape of the code
 
