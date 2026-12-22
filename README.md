@@ -91,7 +91,8 @@ Update that list when refreshing dependencies.
 The transport counts raw bytes across all response heads, including status
 lines and blank lines. Each head allows 128 fields. Values of one name
 retain their order. The client stops at the last chunk without processing
-trailers. A TLS body delimited by EOF requires a close notification.
+trailers. Chunk size lines including extensions are limited to 8192 bytes.
+A TLS body delimited by EOF requires a close notification.
 
 ## Principles
 

@@ -44,7 +44,7 @@ impl Wire {
             let mut head = vec![];
             let status = line(&mut self.input, &mut left, &mut head)?;
             let code = status.split(|b| *b == b' ').nth(1).ok_or(InvalidHttp)?;
-            if !matches!(status.get(..8), Some(b"HTTP/1.1" | b"HTTP/1.0"))
+            if !matches!(status.get(..9), Some(b"HTTP/1.1 " | b"HTTP/1.0 "))
                 || code.len() != 3
                 || !code.iter().all(u8::is_ascii_digit)
                 || code == b"101"
@@ -65,7 +65,8 @@ impl Wire {
     // trailers would let a peer hold a completed response open indefinitely.
     fn size(&mut self) -> Result<(), NetError> {
         let mut data = vec![];
-        let line = line(&mut self.input, &mut 8192, &mut data).map_err(|_| InvalidHttp)?;
+        let mut line_limit = 8192;
+        let line = line(&mut self.input, &mut line_limit, &mut data).map_err(|_| InvalidHttp)?;
         let n = super::chunk::size(line)?;
         if n == 0 {
             self.state = State::Done;

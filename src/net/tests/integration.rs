@@ -14,11 +14,7 @@ impl Transport for Local {
         self.0.get(r)
     }
 }
-#[test]
-fn end_to_end() {
-    let l = listen();
-    let addr = l.local_addr().unwrap();
-    let port = addr.port();
+fn limits(port: u16) -> FetchLimits {
     let mut limits = FetchLimits::new(
         Limits {
             page: 1024,
@@ -30,6 +26,14 @@ fn end_to_end() {
         2,
     );
     limits.allowed.push(("http".into(), port));
+    limits
+}
+#[test]
+fn end_to_end() {
+    let l = listen();
+    let addr = l.local_addr().unwrap();
+    let port = addr.port();
+    let limits = limits(port);
     let mut t = Local(NetTransport::new(SECOND), addr, 0, 0);
     assert!(matches!(
         fetch(&format!("http://{addr}/"), 0, &limits, &mut t.0)

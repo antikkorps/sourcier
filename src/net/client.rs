@@ -89,6 +89,22 @@ fn authority_uri(r: &Request, default: u16) -> Result<Uri, NetError> {
 }
 pub(super) fn get(t: &NetTransport, r: Request) -> Result<Response, NetError> {
     let uri = uri(&r)?;
+    for (name, value) in r.headers {
+        if name.eq_ignore_ascii_case("host")
+            || ureq::http::HeaderName::from_bytes(name.as_bytes()).is_err()
+            || ureq::http::HeaderValue::from_bytes(value.as_bytes()).is_err()
+        {
+            return Err(InvalidRequest);
+        }
+    }
+    let agent = build(dial(t, &r)?, r.address);
+    let mut req = agent.get(uri);
+    for (name, value) in r.headers {
+        req = req.header(name, value);
+    }
+    response(req.call().map_err(classify)?, r.limit)
+}
+fn dial(t: &NetTransport, r: &Request) -> Result<Dial, NetError> {
     let tls = if r.scheme == "https" {
         let host = r.host.trim_start_matches('[').trim_end_matches(']');
         Some((
@@ -98,17 +114,11 @@ pub(super) fn get(t: &NetTransport, r: Request) -> Result<Response, NetError> {
     } else {
         None
     };
-    let dial = Dial {
+    Ok(Dial {
         budget: t.budget,
         limit: r.header_limit,
         tls,
-    };
-    let agent = build(dial, r.address);
-    let mut req = agent.get(uri);
-    for (name, value) in r.headers {
-        req = req.header(name, value);
-    }
-    response(req.call().map_err(classify)?, r.limit)
+    })
 }
 fn build(dial: Dial, address: SocketAddr) -> Agent {
     use ureq::config::AutoHeaderValue;
