@@ -6,6 +6,7 @@ fn expected_error(name: &str) -> Option<ExtractError> {
     match name {
         "empty.html" | "nul.html" => Some(InvalidPage),
         "attribute-tail.html" | "invalid.html" | "deep-tail.html" => Some(InvalidUtf8),
+        "deep-sjis.html" | "short-sjis.html" => Some(InvalidByteSequence),
         "be.html" | "le.html" | "bad-sjis.html" => Some(InvalidByteSequence),
         "conflict.html" | "stretch.html" => Some(InvalidUtf8),
         _ => None,
