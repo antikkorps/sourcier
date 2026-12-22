@@ -14,7 +14,11 @@ impl Rules {
             self.current = 0;
             self.in_rules = false;
         }
-        let rank = if name.eq_ignore_ascii_case("sourcier") {
+        let token = name
+            .split(|c: char| !c.is_ascii_alphabetic() && c != '-' && c != '_')
+            .next()
+            .unwrap_or_default();
+        let rank = if token.eq_ignore_ascii_case("sourcier") {
             2
         } else {
             u8::from(name == "*")
@@ -39,18 +43,19 @@ impl Rules {
             return;
         }
         self.in_rules = true;
-        if self.current == 0 || self.current != self.rank || !value.starts_with('/') {
+        if self.current == 0 || self.current != self.rank || !value.starts_with(['/', '*']) {
             return;
         }
         let (literal, end) = value.strip_suffix('$').map_or((value, ""), |v| (v, "$"));
-        let p = pattern::normalize(&literal.replace('$', "%24")) + end;
+        let prefix = if value.starts_with('*') { "/" } else { "" };
+        let p = prefix.to_owned() + &pattern::normalize(&literal.replace('$', "%24")) + end;
         let candidate = Some((p.len(), allow));
         if candidate > self.best && pattern::matches(&p, path) {
             self.best = candidate
         }
     }
 }
-pub(super) fn allowed(r: &Response, cap: usize, target: &str) -> bool {
+pub(super) fn complete_lines(r: &Response, cap: usize) -> &[u8] {
     let mut data = &r.body[..cap.min(r.body.len())];
     if r.cut || r.body.len() > cap {
         let end = data
@@ -59,6 +64,9 @@ pub(super) fn allowed(r: &Response, cap: usize, target: &str) -> bool {
             .map_or(0, |i| i + 1);
         data = &data[..end];
     }
+    data
+}
+pub(super) fn allowed(data: &[u8], target: &str) -> bool {
     let path = pattern::normalize(&target.replace('*', "%2A").replace('$', "%24"));
     let mut rules = Rules::default();
     for line in data

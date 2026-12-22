@@ -65,6 +65,7 @@ struct Session<'a, T> {
     f: &'a mut T,
     l: &'a FetchLimits,
     pins: BTreeMap<String, IpAddr>,
+    files: BTreeMap<String, Vec<u8>>,
 }
 impl<'a, T: Transport> Session<'a, T> {
     fn new(f: &'a mut T, l: &'a FetchLimits) -> Self {
@@ -72,6 +73,7 @@ impl<'a, T: Transport> Session<'a, T> {
             f,
             l,
             pins: BTreeMap::new(),
+            files: BTreeMap::new(),
         }
     }
     fn port(&self, u: &Url) -> Result<u16, Refusal<T::Error>> {
@@ -138,13 +140,27 @@ impl<'a, T: Transport> Session<'a, T> {
         }
     }
     fn permit(&mut self, u: &Url) -> Result<(), Refusal<T::Error>> {
+        // A redirected file governs the requesting origin, not its final URL.
+        let origin = &u[..Position::BeforePath];
+        let data = if let Some(file) = self.files.get(origin) {
+            file
+        } else {
+            let file = self.robots_file(u)?;
+            self.files.entry(origin.to_owned()).or_insert(file)
+        };
+        if robots::allowed(data, &u[Position::BeforePath..]) {
+            Ok(())
+        } else {
+            Err(Disallowed)
+        }
+    }
+    fn robots_file(&mut self, u: &Url) -> Result<Vec<u8>, Refusal<T::Error>> {
         let start =
             parse("/robots.txt", Some(u), self.l.extract.url).map_err(|e| Robots(Box::new(e)))?;
         let (end, r) = self.follow(start, None).map_err(|e| Robots(Box::new(e)))?;
         match r.status {
-            400..=499 => Ok(()),
-            200 if robots::allowed(&r, self.l.robots, &u[Position::BeforePath..]) => Ok(()),
-            200 => Err(Disallowed),
+            400..=499 => Ok(Vec::new()),
+            200 => Ok(robots::complete_lines(&r, self.l.robots).to_vec()),
             s => Err(Robots(Box::new(fail(end.as_str(), Status(s))))),
         }
     }

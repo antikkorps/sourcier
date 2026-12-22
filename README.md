@@ -52,7 +52,8 @@ address checks, and the first is pinned across robots and page requests.
 Keep egress controls at deployment. Address checks alone cannot identify
 a network-specific NAT64 prefix or a subnet's broadcast address.
 
-Robots checks run before each page hop. A redirected robots file governs
+Each call fetches robots.txt once per origin and checks the rules against
+every page hop. A redirected robots file governs
 the original origin. Four hundred series responses permit access. An
 unreachable file, a refused redirect, more than five redirects, a server
 error or a successful status other than 200 denies access. This deliberately
