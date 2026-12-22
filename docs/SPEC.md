@@ -62,8 +62,11 @@ passages, in the order of the page.
 
 ### Input, more precisely
 
-- Sizes are counted in bytes. The caller gives four limits: the page, the
-  URL, a passage, and the depth of nesting of elements. A limit of zero, or a
+- Sizes are counted in bytes. The caller gives five limits: the page, the
+  URL, a passage, the depth of nesting of elements, and a single tag or
+  comment. Depth counts elements as the parser builds them, the ones it adds
+  itself included: `html` is at depth 1, so a paragraph directly in the body
+  is at depth 3. A limit of zero, or a
   passage limit under 4 bytes (the longest character), is an error.
 - The URL is an opaque, non-empty string at this stage: it is carried, not
   parsed.
@@ -112,7 +115,12 @@ passages, in the order of the page.
 7. **Limits.** A page or a URL over its limit is an error, and each error
    is told apart from the others by the error returned. A page whose
    elements nest deeper than the depth limit is an error, returned without
-   reading the rest of the page. An empty page, or
+   reading the rest of the page. A single tag or comment longer than its
+   limit is an error too, for the same reason: a tag holding thousands of
+   attributes costs the square of their number to read. Since only the
+   parser knows where a tag ends, the length may be measured as the bytes
+   handed to the parser while it reports nothing back; text, however long,
+   is not a tag and is never refused by this limit. An empty page, or
    one holding a NUL byte, is an error. Valid UTF-8 with no tag at all is
    read as body text.
 8. **Malformed HTML.** Unclosed tags and stray closing tags do not make the
