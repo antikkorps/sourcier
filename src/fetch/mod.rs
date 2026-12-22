@@ -143,13 +143,21 @@ pub enum Refusal<E> {
 }
 mod address;
 mod headers;
+mod pattern;
 mod policy;
 mod robots;
-mod pattern;
 pub use policy::fetch;
 
 /// Fetch and extract with the final URL and caller's timestamp.
-pub fn fetch_and_extract<T:Transport>(url:&str,time:i64,l:&FetchLimits,f:&mut T)->Result<Document,FetchError<T::Error>>{
- let p=fetch(url,time,l,f)?;
- crate::extract(&p.bytes,&p.url,time,l.extract).map_err(|e|FetchError{url:p.url,reason:Refusal::Extract(e)})
+pub fn fetch_and_extract<T: Transport>(
+    url: &str,
+    time: i64,
+    l: &FetchLimits,
+    f: &mut T,
+) -> Result<Document, FetchError<T::Error>> {
+    let p = fetch(url, time, l, f)?;
+    crate::extract(&p.bytes, &p.url, time, l.extract).map_err(|e| FetchError {
+        url: p.url,
+        reason: Refusal::Extract(e),
+    })
 }
