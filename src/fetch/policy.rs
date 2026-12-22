@@ -86,25 +86,8 @@ struct Session<'a, T: Transport> {
     files: &'a mut robots::Files,
 }
 impl<'a, T: Transport> Session<'a, T> {
-    fn port(&self, u: &Url) -> Result<u16, Refusal<T::Error>> {
-        if !matches!(u.scheme(), "https" | "http")
-            || !self.l.allowed.iter().any(|(s, _)| s == u.scheme())
-        {
-            return Err(Scheme);
-        }
-        let port = u.port_or_known_default().ok_or(Port)?;
-        if !self
-            .l
-            .allowed
-            .iter()
-            .any(|(s, p)| s == u.scheme() && *p == port)
-        {
-            return Err(Port);
-        }
-        Ok(port)
-    }
     fn pin(&mut self, u: &Url) -> Result<SocketAddr, Refusal<T::Error>> {
-        let port = self.port(u)?;
+        let port = target::port(self.l, u)?;
         let host = u.host_str().ok_or(InvalidUrl)?;
         if let Some(ip) = self.pins.get(host) {
             return Ok(SocketAddr::new(*ip, port));

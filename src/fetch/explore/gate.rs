@@ -46,9 +46,22 @@ impl State {
     pub fn full(&self, h: &str, o: &ExploreOptions) -> bool {
         self.pace.get(h).is_some_and(|p| p.pages >= o.per_host)
     }
+    pub fn candidate(&mut self, raw: &str, l: &FetchLimits) -> Option<Url> {
+        let Ok(u) = policy::parse::<()>(raw, None, l.extract.url) else {
+            self.report.invalid_url += 1;
+            return None;
+        };
+        match target::port::<()>(l, &u) {
+            Ok(_) if u.has_host() => return Some(u),
+            Err(Refusal::Scheme) => self.report.scheme += 1,
+            Err(Refusal::Port) => self.report.port += 1,
+            _ => self.report.invalid_url += 1,
+        }
+        None
+    }
     pub fn add_map(&mut self, raw: &str, o: &ExploreOptions) {
         let Some(m) = o.sitemaps else { return };
-        let Ok(u) = policy::parse::<()>(raw, None, o.fetch.extract.url) else {
+        let Some(u) = self.candidate(raw, &o.fetch) else {
             self.report.maps_skipped += 1;
             return;
         };

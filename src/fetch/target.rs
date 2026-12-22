@@ -42,3 +42,19 @@ pub(super) fn redirect<E>(
     }
     parse(raw, Some(u), max)
 }
+pub(super) fn port<E>(limits: &FetchLimits, u: &Url) -> Result<u16, Refusal<E>> {
+    if !matches!(u.scheme(), "https" | "http")
+        || !limits.allowed.iter().any(|(s, _)| s == u.scheme())
+    {
+        return Err(Scheme);
+    }
+    let port = u.port_or_known_default().ok_or(Port)?;
+    if !limits
+        .allowed
+        .iter()
+        .any(|(s, p)| s == u.scheme() && *p == port)
+    {
+        return Err(Port);
+    }
+    Ok(port)
+}

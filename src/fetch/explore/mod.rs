@@ -106,6 +106,12 @@ pub struct Report {
     pub overflow: usize,
     /// Excluded discoveries or queued entries on retired hosts.
     pub excluded: usize,
+    /// URL occurrences rejected at admission for a disabled scheme.
+    pub scheme: usize,
+    /// URL occurrences rejected at admission for a disabled port.
+    pub port: usize,
+    /// Malformed, credential-bearing or overlong URL occurrences at admission.
+    pub invalid_url: usize,
     /// Discoveries beyond the depth limit.
     pub too_deep: usize,
     /// Entries removed by the caller.
@@ -147,10 +153,9 @@ pub enum Event<E> {
 pub struct Candidate {
     key: String,
     host: String,
-    overlong: bool,
     /// Stable selection ID.
     pub id: usize,
-    /// Candidate address, empty for an overlong input.
+    /// Canonical candidate address.
     pub url: String,
     /// Link distance from a starting URL.
     pub depth: usize,

@@ -46,31 +46,20 @@ impl<T: ExploreTransport> Explorer<'_, T> {
         }
     }
     pub(super) fn enqueue(&mut self, raw: &str, depth: usize) {
-        let parsed = policy::parse::<()>(raw, None, self.o.fetch.extract.url);
-        let (k, h, url) = match parsed {
-            Ok(u) => (key(&u), host(&u).to_string(), String::from(u)),
-            Err(_) if depth > 0 => {
-                self.s.report.excluded += 1;
-                return;
-            }
-            Err(_) => {
-                let raw = if raw.len() > self.o.fetch.extract.url {
-                    ""
-                } else {
-                    raw
-                };
-                (raw.into(), String::new(), raw.into())
-            }
+        let Some(u) = self.s.candidate(raw, &self.o.fetch) else {
+            return;
         };
+        let k = key(&u);
+        let h = host(&u).to_string();
         if self.queue.ids.contains_key(&k) || self.s.visited.contains(&k) {
             return;
         }
         if !self.admit(&h, depth) {
             return;
         }
-        self.insert(k, h, url, depth, raw.len() > self.o.fetch.extract.url);
+        self.insert(k, h, u.into(), depth);
     }
-    fn insert(&mut self, k: String, h: String, url: String, depth: usize, overlong: bool) {
+    fn insert(&mut self, k: String, h: String, url: String, depth: usize) {
         let q = &mut self.queue;
         let id = q.next;
         q.next += 1;
@@ -84,7 +73,6 @@ impl<T: ExploreTransport> Explorer<'_, T> {
                 depth,
                 key: k,
                 host: h,
-                overlong,
             },
         );
     }

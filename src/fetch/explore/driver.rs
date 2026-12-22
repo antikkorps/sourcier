@@ -104,12 +104,6 @@ impl<'a, T: ExploreTransport> Explorer<'a, T> {
         Some(event)
     }
     fn read(&mut self, c: &Candidate) -> Result<Document, FetchError<T::Error>> {
-        if c.overlong {
-            return Err(policy::fail(
-                "<input>",
-                Refusal::Extract(ExtractError::UrlTooLong),
-            ));
-        }
         let raw = &c.url;
         let l = &self.o.fetch;
         let u = policy::parse(raw, None, l.extract.url)?;

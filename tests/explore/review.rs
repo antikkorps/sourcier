@@ -63,6 +63,7 @@ fn url_budget() {
     o.pending = 2;
     let r = s.run(o);
     assert_eq!((r.documents, r.failures, r.overflow), (2, 0, 0));
+    assert_eq!((r.scheme, r.port), (1, 1));
 }
 #[test]
 fn sitemap_budget() {
@@ -83,6 +84,7 @@ fn sitemap_budget() {
     });
     let r = s.run(o);
     assert_eq!((r.documents, r.failures, r.maps), (2, 0, 1));
+    assert_eq!((r.scheme, r.port, r.maps_skipped), (2, 1, 1));
 }
 #[test]
 fn sentences() {
@@ -108,4 +110,24 @@ fn sentences() {
             "{message}"
         );
     }
+}
+
+#[test]
+fn seed_budget() {
+    let mut s = site();
+    let mut o = opts();
+    o.pages = 1;
+    o.pending = 1;
+    let r = explore(
+        &["http://a.test/", "https://a.test:80/", "bad", A],
+        0,
+        o,
+        &mut s,
+        |_| {},
+    )
+    .unwrap();
+    assert_eq!(
+        (r.attempts, r.documents, r.failures, s.begins),
+        (1, 1, 0, 1)
+    );
 }
