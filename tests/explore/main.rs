@@ -211,6 +211,9 @@ fn deadline() {
         o.budget = Duration::from_secs(1);
         assert_eq!(s.run(o).end, End::Time);
         assert!(s.log.len() <= 1);
+        if latency == 0 {
+            assert_eq!(s.now, Duration::ZERO);
+        }
     }
 }
 #[test]

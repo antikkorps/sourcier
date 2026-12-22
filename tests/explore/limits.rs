@@ -15,7 +15,8 @@ fn redirect_chain() {
     s.add("a.test/", 302, "https://b.test/x");
     s.add("b.test/x", 302, "https://a.test/one");
     let mut o = opts();
-    o.per_host = 1;
+    o.per_host = 2;
+    o.depth = 0;
     o.scope = Scope::Anywhere;
     let r = explore(
         &[A, "https://a.test/one", "https://b.test/x"],
