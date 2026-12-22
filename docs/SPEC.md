@@ -416,6 +416,48 @@ a `Content-Length` larger and smaller than the body, a chunked body with a
 huge or malformed chunk size, the proxy variables, and a count of the
 connections and of the name resolutions made during one `fetch`.
 
+## Refusals addressed to AI (any time between two stages)
+
+Decided by the maintainer on 2026-12-22: a site that refuses tools like
+this one is obeyed, even when it does not name Sourcier. Many sites write
+their refusal for the agents they know by name, or with a signal; a tool
+that reads pages for a reasoning program is what they mean. This adds to
+rule 5 of stage 2a and changes nothing else in it.
+
+1. **Groups written for AI agents.** A closed list of product tokens, kept
+   in one place in the code with the date it was last reviewed, names the
+   agents that read pages for an AI model or for its user (`GPTBot`,
+   `ChatGPT-User`, `OAI-SearchBot`, `ClaudeBot`, `Claude-User`,
+   `Claude-SearchBot`, `anthropic-ai`, `PerplexityBot`, `Perplexity-User`,
+   `Google-Extended`, `Applebot-Extended`, `CCBot`, `Bytespider`,
+   `Amazonbot`, `meta-externalagent`, `cohere-ai`: the plan checks each
+   against its owner's documentation and proposes the list). When no group
+   names `sourcier`, a path is allowed only if the group for `*` allows it
+   and every group naming a token of the list allows it too. A group that
+   names `sourcier` is the site speaking to us: it alone applies, as today.
+2. **Content signals.** A `Content-Signal` line in the group that applies
+   (`Content-Signal: search=yes, ai-input=no`) is read. `ai-input=no`: the
+   page is not read. `search=no`: the page may be read but is reported as
+   not to be kept in an index, for stage 4c to obey. `ai-train` is not
+   looked at: Sourcier trains nothing. A signal that is absent says
+   nothing. A value other than `yes` or `no` is read as `no`: the stricter
+   reading, as everywhere in this file. With rule 1, the signals of the
+   groups for listed agents count as well, the strictest winning.
+3. **Its own error.** A page refused this way is an error that says so and
+   says which group or signal refused, apart from an ordinary disallow.
+4. **What code cannot read.** A refusal written only as a sentence, in a
+   comment of `robots.txt` or in a site's terms, is not seen. The
+   documentation says so, and that the choice of the sites a caller lets
+   the tool read remains the caller's responsibility.
+
+Done when each behaviour has its tests, written first, and the report under
+"Attack your own work" covers at least: a site that allows `*` and refuses
+one listed agent, the reverse, a group naming several agents at once, a
+group for `sourcier` beside refusals for the others, signals repeated or
+contradictory in one group, a signal in the group of a listed agent only,
+odd case and spacing, and the cost on a `robots.txt` with thousands of
+groups.
+
 ## Stage 3a — pages that are not UTF-8 (current)
 
 Until now a page that declares another encoding is refused. A large part of
@@ -664,6 +706,16 @@ limits, and hand each document to the caller as it is read.
 7. **Bounded in memory.** What is kept grows with the number of pages
    allowed, not with what the pages hold: a page handed to the caller is
    not kept.
+8. **Sitemaps.** The `Sitemap` lines of a site's `robots.txt` name files
+   that list its pages. When the caller asks for it, the exploration reads
+   them, for the allowed hosts only, as starting points beside the URLs
+   given: sitemap files and sitemap indexes, within limits of their own
+   (how many files, their size, how many URLs each gives; over a limit the
+   rest is left and counted). Each is fetched under every rule of stage 2.
+   A compressed sitemap is not inflated: it is left and counted. A URL
+   from a sitemap is a candidate like a link, one step away, and goes
+   through every rule when it is read. How the XML is read (by hand for
+   the two elements needed, or with a library) is proposed in the plan.
 
 Done when each behaviour has its tests, written first, against a fake
 transport holding a small site of pages written by hand, and the report
