@@ -28,6 +28,7 @@ pub struct EncodingInfo {
 pub fn select<'a>(
     bytes: &'a [u8],
     header: Option<&str>,
+    kind: crate::PageKind,
 ) -> Result<(&'static Encoding, EncodingSource, &'a [u8]), ExtractError> {
     use EncodingSource::*;
     if let Some((codec, n)) = Encoding::for_bom(bytes) {
@@ -35,6 +36,8 @@ pub fn select<'a>(
     }
     let (label, source) = if let Some(value) = header {
         (value.as_bytes(), Header)
+    } else if kind == crate::PageKind::Text {
+        return Ok((UTF_8, Default, bytes));
     } else if bytes.starts_with(b"<\0?\0x\0") {
         return Ok((UTF_16LE, Xml, bytes));
     } else if bytes.starts_with(b"\0<\0?\0x") {
