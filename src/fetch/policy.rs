@@ -134,14 +134,7 @@ impl<'a, T: Transport> Session<'a, T> {
             if !matches!(r.status, 301 | 302 | 303 | 307 | 308) {
                 return Ok((u, r));
             }
-            left = left
-                .checked_sub(1)
-                .ok_or_else(|| fail(u.as_str(), RedirectLimit))?;
-            let raw = location.ok_or_else(|| fail(u.as_str(), MissingLocation))?;
-            if raw.is_empty() {
-                return Err(fail(u.as_str(), InvalidLocation));
-            }
-            u = parse(raw, Some(&u), self.l.extract.url)?;
+            u = redirect(&u, location, &mut left, self.l.extract.url)?;
         }
     }
     fn permit(&mut self, u: &Url) -> Result<(), Refusal<T::Error>> {
@@ -179,4 +172,20 @@ fn request(u: &Url, address: SocketAddr, limit: usize, header_limit: usize) -> R
             ("Accept-Encoding", "identity"),
         ],
     }
+}
+
+fn redirect<E>(
+    u: &Url,
+    location: Option<&str>,
+    left: &mut usize,
+    max: usize,
+) -> Result<Url, FetchError<E>> {
+    *left = left
+        .checked_sub(1)
+        .ok_or_else(|| fail(u.as_str(), RedirectLimit))?;
+    let raw = location.ok_or_else(|| fail(u.as_str(), MissingLocation))?;
+    if raw.is_empty() {
+        return Err(fail(u.as_str(), InvalidLocation));
+    }
+    parse(raw, Some(u), max)
 }

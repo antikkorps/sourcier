@@ -14,6 +14,9 @@ fn reject() {
     ] {
         assert_eq!(reason(URL, &limits(), &mut fake(vec![reply(404), r])), e);
     }
+}
+#[test]
+fn reject_headers() {
     for (name, value, e) in [
         ("Content-Encoding", "gzip", Encoding),
         (
@@ -36,6 +39,9 @@ fn reject() {
         reason(URL, &limits(), &mut fake(vec![reply(404), r])),
         InvalidHeader
     );
+}
+#[test]
+fn header_cap() {
     let mut l = limits();
     l.headers = 1;
     assert_eq!(

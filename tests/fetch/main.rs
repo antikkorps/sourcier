@@ -117,25 +117,28 @@ fn replay() {
         ]
     );
     for r in f.gets {
-        assert_eq!(r.address, "1.1.1.1:443".parse().unwrap());
-        assert_eq!(r.scheme, "https");
-        assert_eq!(r.limit, if r.path == "/robots.txt" { 512000 } else { 100 });
-        assert_eq!(
-            r.headers,
-            [
-                (
-                    "User-Agent",
-                    concat!(
-                        "sourcier/",
-                        env!("CARGO_PKG_VERSION"),
-                        " (+https://github.com/antikkorps/sourcier)"
-                    )
-                ),
-                ("Accept", "text/html"),
-                ("Accept-Encoding", "identity")
-            ]
-        );
+        check_request(r);
     }
+}
+fn check_request(r: Request) {
+    assert_eq!(r.address, "1.1.1.1:443".parse().unwrap());
+    assert_eq!(r.scheme, "https");
+    assert_eq!(r.limit, if r.path == "/robots.txt" { 512000 } else { 100 });
+    assert_eq!(
+        r.headers,
+        [
+            (
+                "User-Agent",
+                concat!(
+                    "sourcier/",
+                    env!("CARGO_PKG_VERSION"),
+                    " (+https://github.com/antikkorps/sourcier)"
+                )
+            ),
+            ("Accept", "text/html"),
+            ("Accept-Encoding", "identity")
+        ]
+    );
 }
 #[test]
 fn hops() {
