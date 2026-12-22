@@ -35,6 +35,7 @@ fn literal() {
 }
 
 fn check(d: Document, expected: &[&str]) {
+    assert!(d.passages.iter().all(|p| !p.text.trim().is_empty()));
     assert_eq!(d.passages.len(), expected.len());
     for (p, s) in d.passages.iter().zip(expected) {
         assert!(p.preformatted);
@@ -154,9 +155,11 @@ fn oversized_lines_use_prose_cuts() {
         ("one\ttwo three", 6, &["one", "two", "three"]),
         ("abcdefghij", 4, &["abcd", "efgh", "ij"]),
         ("abcéxyz", 4, &["abc", "éxy", "z"]),
-        ("  word", 5, &["  ", "word"]),
-        ("  abcdef", 5, &["  abc", "def"]),
-        ("      abcdef", 4, &["    ", "  ab", "cdef"]),
+        ("        alpha beta gamma", 12, &["alpha beta", "gamma"]),
+        ("    abcd next", 8, &["    abcd", "next"]),
+        ("  word", 5, &["word"]),
+        ("  abcdef", 5, &["abcde", "f"]),
+        ("      abcdef", 4, &["abcd", "ef"]),
         ("one two\nx", 7, &["one two", "x"]),
     ] {
         let limits = Limits {

@@ -44,9 +44,11 @@ to separate their text.
 
 Preformatted passages pack whole lines up to the byte limit. An oversized
 line splits at a sentence end when possible, then at whitespace. Oversized
-words split at UTF-8 character boundaries. The first piece keeps its
-indentation and the last stays separate from the next line. Whitespace
-between pieces remains in the extracted text, so use the byte
+words split at UTF-8 character boundaries. The first piece keeps indentation
+when it fits with the first word. Otherwise the passage starts at that word.
+The last piece stays separate from the next line. No passage consists only
+of whitespace. Indentation skipped at a cut and other whitespace
+between pieces remain in the extracted text, so use the byte
 offsets to locate a passage. Callers constructing `Passage` must supply the
 new field. Exhaustive patterns must include it or use `..`.
 

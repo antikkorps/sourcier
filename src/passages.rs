@@ -18,22 +18,7 @@ fn boundary(text: &str, limit: usize) -> usize {
         }
         followed_by_space = ch.is_whitespace();
     }
-    space.unwrap_or_else(|| hard_cut(text, end, limit))
-}
-
-fn hard_cut(text: &str, end: usize, limit: usize) -> usize {
-    // Keep a fitting first word whole even if its indentation needs a piece.
-    let indent = end - text[..end].trim_start().len();
-    if indent > 0
-        && indent < end
-        && text
-            .split_whitespace()
-            .next()
-            .is_some_and(|word| word.len() <= limit)
-    {
-        return indent;
-    }
-    end
+    space.unwrap_or(end)
 }
 
 pub fn split(body: &crate::text::Body, limit: usize) -> Vec<Passage> {
@@ -65,7 +50,7 @@ fn split_pre(text: &str, limit: usize, mut emit: impl FnMut(usize, &str)) {
     for line in text.split('\n') {
         let start = offset;
         offset += line.len() + 1;
-        if line.is_empty() {
+        if line.trim().is_empty() {
             continue;
         }
         // Only commit intervening blank lines when the next line also fits.
@@ -89,15 +74,22 @@ fn split_pre(text: &str, limit: usize, mut emit: impl FnMut(usize, &str)) {
 
 fn split_prose(text: &str, start: usize, limit: usize, mut emit: impl FnMut(usize, &str)) {
     let mut rest = text;
+    // Leave indentation in the source when it cannot accompany the first word.
+    if text.len() > limit && text.starts_with(char::is_whitespace) {
+        let words = text.trim_start();
+        let indent = text.len() - words.len();
+        if words
+            .split_whitespace()
+            .next()
+            .is_some_and(|word| indent + word.len() > limit)
+        {
+            rest = words;
+        }
+    }
     while !rest.is_empty() {
         let count = boundary(rest, limit);
         let (piece, tail) = rest.split_at(count);
         emit(start + (text.len() - rest.len()), piece);
-        // Indentation wider than the limit can occupy several pieces.
-        rest = if piece.trim().is_empty() {
-            tail
-        } else {
-            tail.trim_start()
-        };
+        rest = tail.trim_start();
     }
 }
