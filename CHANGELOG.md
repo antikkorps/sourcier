@@ -5,7 +5,11 @@ What a user or contributor would notice, newest first.
 ## Unreleased
 
 - Extract ordered UTF-8 passages, byte offsets and source metadata from HTML
-  with caller-supplied size limits and a SHA-256 fingerprint.
+  with byte limits and a SHA-256 fingerprint.
+- Separate structural blocks, skip embedded content and form controls, and
+  ignore empty encoding declarations.
+- Require a nesting limit in `Limits.depth` and report excessive depth early.
+  Extraction errors now implement `Display` and `std::error::Error`.
 
 - Working rules, contributor agreement, CI and the specification of the
   first stage (`docs/SPEC.md`).
