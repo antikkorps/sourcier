@@ -69,3 +69,12 @@ fn only_pre_preserves_layout() {
         assert_eq!(read(html.as_bytes(), 100).extracted_text, "a b c");
     }
 }
+
+#[test]
+fn flags_follow_blocks() {
+    let doc = read(include_bytes!("pages/pre-nested.html"), 100);
+    let flags: Vec<_> = doc.passages.iter().map(|p| p.preformatted).collect();
+    assert_eq!(flags, [false, true, false, true, true]);
+    let pieces = read(include_bytes!("pages/pre-split.html"), 8);
+    assert!(pieces.passages.iter().all(|p| p.preformatted));
+}
