@@ -8,13 +8,12 @@ pub fn decode(bytes: &[u8]) -> Result<&str, ExtractError> {
     if bytes.contains(&0) {
         return Err(ExtractError::InvalidPage);
     }
-    let text = str::from_utf8(bytes).map_err(|_| ExtractError::InvalidUtf8)?;
-    Ok(text.strip_prefix('\u{feff}').unwrap_or(text))
+    str::from_utf8(bytes).map_err(|_| ExtractError::InvalidUtf8)
 }
 
 fn unsupported(label: &str) -> bool {
     let label = label.trim().trim_matches(['\'', '"']).trim();
-    !label.eq_ignore_ascii_case("utf-8") && !label.eq_ignore_ascii_case("utf8")
+    !label.is_empty() && !label.eq_ignore_ascii_case("utf-8") && !label.eq_ignore_ascii_case("utf8")
 }
 
 pub fn rejects_meta(attrs: &[Attribute]) -> bool {

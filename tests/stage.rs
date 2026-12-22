@@ -77,6 +77,7 @@ const LIMITS: Limits = Limits {
 fn encoding() {
     for bytes in [
         include_bytes!("pages/charset.html").as_slice(),
+        include_bytes!("pages/template.html"),
         include_bytes!("pages/http.html"),
         include_bytes!("pages/le.html"),
         include_bytes!("pages/be.html"),
@@ -152,4 +153,12 @@ fn deterministic() {
     let b = run();
     assert_eq!(a.iter().zip(&b).position(|(x, y)| x != y), None);
     assert_eq!(a.len(), b.len());
+}
+
+#[test]
+fn empty_labels() {
+    assert_eq!(
+        read(include_bytes!("pages/empty-label.html"), 4).extracted_text,
+        "ok"
+    );
 }
