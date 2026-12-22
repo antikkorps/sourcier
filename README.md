@@ -5,6 +5,9 @@ the web and returns passages with where they come from.
 
 ## Use
 
+The library can also [explore a site](docs/EXPLORE.md) from starting URLs,
+streaming documents in breadth-first order or taking one step at a time.
+
 For the command line, build with `cargo build --features cli`. See the
 [commands and JSON Lines format](docs/OUTPUT.md) for examples and limits.
 

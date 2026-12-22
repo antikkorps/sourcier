@@ -2,6 +2,7 @@ use super::queue::Queue;
 use super::{gate::*, *};
 use std::collections::BTreeSet;
 use url::Host;
+/// One run sharing a monotonic deadline and host pacing across fresh fetches.
 pub struct Explorer<'a, T: ExploreTransport> {
     pub(super) t: &'a mut T,
     pub(super) o: ExploreOptions,
@@ -44,6 +45,7 @@ impl ExploreOptions {
     }
 }
 impl<'a, T: ExploreTransport> Explorer<'a, T> {
+    /// Validate options and admit seeds without performing I/O.
     pub fn new(
         seeds: &[&str],
         time: i64,
@@ -73,6 +75,7 @@ impl<'a, T: ExploreTransport> Explorer<'a, T> {
     pub(super) fn expired(&self) -> bool {
         self.t.elapsed() >= self.s.deadline || self.s.report.end == End::Time
     }
+    /// Attempt a pending ID. Returns None for stale IDs or a spent budget.
     pub fn step(&mut self, id: usize) -> Option<Event<T::Error>> {
         if self.expired() || self.s.report.attempts >= self.o.pages {
             return None;
@@ -138,6 +141,7 @@ impl<'a, T: ExploreTransport> Explorer<'a, T> {
             Event::Page(d)
         }
     }
+    /// Stop now and return counts including pending work.
     pub fn finish(mut self) -> Report {
         self.s.report.pending = self.queue.items.len();
         self.s.report.end = if self.expired() {
@@ -152,6 +156,7 @@ impl<'a, T: ExploreTransport> Explorer<'a, T> {
         self.s.report
     }
 }
+/// Stream breadth-first events with the same limits and clock as [Explorer].
 pub fn explore<T: ExploreTransport>(
     seeds: &[&str],
     time: i64,

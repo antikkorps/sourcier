@@ -4,6 +4,10 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- Explore linked pages through `explore` or `Explorer`, with bounded queues,
+  request pacing and optional sitemaps. Single fetches still use `Transport`.
+  See [the exploration guide](docs/EXPLORE.md).
+
 - Report HTML links and their text offsets on `Document`. Add `Limits.links`
   and `--links`. The CLI now writes [sourcier-v2](docs/OUTPUT.md), with
   link records after the passages and an overlong URL count. The combined
