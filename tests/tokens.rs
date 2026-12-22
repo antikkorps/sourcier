@@ -7,6 +7,7 @@ fn parse(page: &[u8], tag: usize) -> Result<Document, ExtractError> {
         0,
         Limits {
             tag,
+            links: 10000,
             depth: 64,
             page: 1024,
             url: 6,

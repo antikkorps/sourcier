@@ -185,3 +185,13 @@ fn plain_charset() {
         InvalidHeader
     );
 }
+
+#[test]
+fn links_use_final_url_without_requests() {
+    let mut r = html();
+    r.body = b"<a href=there>go</a>".to_vec();
+    let mut f = fake(vec![reply(404), redirect("/dir/file"), r]);
+    let d = fetch_and_extract(URL, 1, &limits(), &mut f).unwrap();
+    assert_eq!(d.links[0].url, "https://a.test/dir/there");
+    assert_eq!(f.calls.len(), 4);
+}

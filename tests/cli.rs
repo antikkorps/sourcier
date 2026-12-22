@@ -35,6 +35,7 @@ fn reconstruct_every_page() {
         passage: 4,
         depth: 128,
         tag: 16384,
+        links: 10000,
     };
     for entry in fs::read_dir("tests/pages").unwrap() {
         let path = entry.unwrap().path();

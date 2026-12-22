@@ -82,6 +82,7 @@ let limits = Limits {
     passage: 240,
     depth: 128,
     tag: 1024,
+    links: 10000,
 };
 let doc = extract(html, "https://example.org/article", 1_700_000_000, limits)?;
 assert_eq!(doc.passages[0].text, "Loose word now");

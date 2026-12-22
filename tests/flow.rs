@@ -9,6 +9,7 @@ fn document(bytes: &[u8]) -> Document {
             page: 1024,
             depth: 64,
             tag: 1024,
+            links: 10000,
             url: 6,
             passage: 32,
         },

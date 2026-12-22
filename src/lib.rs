@@ -24,6 +24,8 @@ pub struct Limits {
     pub depth: usize,
     /// Maximum bytes in one tag or comment, including delimiters.
     pub tag: usize,
+    /// Text-bearing anchors with href, before destination filtering.
+    pub links: usize,
 }
 
 /// Interpretation selected by the caller or final Content-Type.
@@ -54,6 +56,25 @@ pub struct Document {
     pub page_sha256: String,
     /// Ordered slices of the extracted text.
     pub passages: Vec<Passage>,
+    /// Links in document order, empty for plain text.
+    pub links: Vec<Link>,
+    /// Otherwise eligible destinations exceeding the URL byte limit.
+    pub links_too_long: usize,
+}
+
+/// One occurrence of a link in the extracted text.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Link {
+    /// Absolute HTTP(S) destination without a fragment.
+    pub url: String,
+    /// Inclusive UTF-8 byte offset.
+    pub start: usize,
+    /// Exclusive UTF-8 byte offset.
+    pub end: usize,
+    /// Exact slice of the extracted text.
+    pub text: String,
+    /// The rel attribute contains nofollow, ugc or sponsored.
+    pub nofollow: bool,
 }
 
 /// A fragment with byte offsets into its document's extracted text.
@@ -84,6 +105,8 @@ pub enum ExtractError {
     TooDeep,
     /// A tag or comment exceeds its byte limit.
     TagTooLong,
+    /// Too many text-bearing anchors.
+    TooManyLinks,
     /// Empty input or embedded NUL.
     InvalidPage,
     /// The winning label is unknown or forbidden.
@@ -147,6 +170,8 @@ pub fn extract_with_kind(
         extracted_text: body.text,
         page_sha256: fingerprint(bytes),
         passages,
+        links: vec![],
+        links_too_long: 0,
     })
 }
 
@@ -163,6 +188,7 @@ impl std::fmt::Display for ExtractError {
             Self::PageTooLarge => "page exceeds the byte limit",
             Self::TooDeep => "element nesting exceeds the depth limit",
             Self::TagTooLong => "tag or comment exceeds the byte limit",
+            Self::TooManyLinks => "page exceeds the link limit",
             Self::InvalidPage => "empty page or embedded NUL",
             Self::UnsupportedEncoding => "unknown or forbidden encoding",
             Self::InvalidUtf8 => "invalid UTF-8 byte sequence",

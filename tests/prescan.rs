@@ -5,6 +5,7 @@ const L: Limits = Limits {
     depth: 3,
     passage: 128,
     tag: 128,
+    links: 10000,
 };
 fn read(b: &[u8]) -> Document {
     extract(b, "u", 0, Limits { depth: 20, ..L }).unwrap()

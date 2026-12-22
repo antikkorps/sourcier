@@ -134,6 +134,7 @@ fn limits(o: &mut Options) -> Usage<Limits> {
         url: number(o, "--url-bytes", 8192, 1)?,
         passage: number(o, "--passage-bytes", 240, 4)?,
         depth: number(o, "--depth", 128, 1)?,
+        links: 10000,
         tag: number(o, "--tag-bytes", 16384, 1)?,
     })
 }

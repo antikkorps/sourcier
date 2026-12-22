@@ -14,6 +14,7 @@ const LIMITS: Limits = Limits {
     passage: 240,
     depth: 128,
     tag: 1024,
+    links: 10000,
 };
 
 fn main() -> ExitCode {
