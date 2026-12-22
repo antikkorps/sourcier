@@ -5,6 +5,7 @@ impl<E: Display> Display for FetchError<E> {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         write!(f, "{} ", self.url)?;
         f.write_str(match &self.reason {
+            Exploration(cause) => return write!(f, "was skipped during exploration ({cause:?})"),
             InvalidUrl => "is malformed or has no host",
             Scheme => "uses a scheme that is not allowed",
             Credentials => "contains a username or password",

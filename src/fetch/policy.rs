@@ -2,13 +2,13 @@ use super::{Refusal::*, *};
 use std::collections::BTreeMap;
 use url::{Host, Position, Url};
 
-fn fail<E>(url: &str, reason: Refusal<E>) -> FetchError<E> {
+pub(super) fn fail<E>(url: &str, reason: Refusal<E>) -> FetchError<E> {
     FetchError {
         url: url.into(),
         reason,
     }
 }
-fn parse<E>(raw: &str, base: Option<&Url>, max: usize) -> Result<Url, FetchError<E>> {
+pub(super) fn parse<E>(raw: &str, base: Option<&Url>, max: usize) -> Result<Url, FetchError<E>> {
     let context = base.map_or("<input>", Url::as_str);
     if raw.len() > max {
         return Err(fail(context, Extract(ExtractError::UrlTooLong)));
@@ -42,17 +42,55 @@ pub fn fetch<T: Transport>(
     l: &FetchLimits,
     f: &mut T,
 ) -> Result<FetchedPage, FetchError<T::Error>> {
-    let mut session = Session::new(f, l);
-    let mut chain = Vec::new();
-    if l.robots < 512000
-        || l.headers == 0
-        || l.addresses == 0
-        || crate::input::validate_limits(l.extract).is_err()
-    {
-        return Err(fail("<input>", Extract(ExtractError::InvalidLimits)));
-    }
+    valid(l).map_err(|e| fail("<input>", Extract(e)))?;
     let u = parse(url, None, l.extract.url)?;
+    let (u, r, chain) = read(u, l, f, &mut (), None)?;
+    page(u, r, chain, time, l)
+}
+pub(super) fn valid(l: &FetchLimits) -> Result<(), ExtractError> {
+    if l.robots < 512000 || l.headers == 0 || l.addresses == 0 {
+        return Err(ExtractError::InvalidLimits);
+    }
+    crate::input::validate_limits(l.extract)
+}
+pub(super) trait Gate<T: Transport> {
+    fn visit(&mut self, _: &T, _: &Url, _: bool) -> Result<(), Refusal<T::Error>> {
+        Ok(())
+    }
+    fn rules(&mut self, _: &Url, _: &robots::Rules) -> Result<(), Refusal<T::Error>> {
+        Ok(())
+    }
+    fn send(&mut self, t: &mut T, req: Request) -> Result<Response, Refusal<T::Error>> {
+        t.get(req).map_err(Get)
+    }
+}
+impl<T: Transport> Gate<T> for () {}
+pub(super) fn read<T: Transport>(
+    u: Url,
+    l: &FetchLimits,
+    f: &mut T,
+    gate: &mut dyn Gate<T>,
+    map: Option<usize>,
+) -> Result<(Url, Response, Vec<String>), FetchError<T::Error>> {
+    let mut session = Session {
+        f,
+        l,
+        gate,
+        map,
+        pins: BTreeMap::new(),
+        files: BTreeMap::new(),
+    };
+    let mut chain = Vec::new();
     let (u, r) = session.follow(u, Some(&mut chain))?;
+    Ok((u, r, chain))
+}
+pub(super) fn page<E>(
+    u: Url,
+    r: Response,
+    chain: Vec<String>,
+    time: i64,
+    l: &FetchLimits,
+) -> Result<FetchedPage, FetchError<E>> {
     let (kind, charset) = headers::page(&r, l.extract.page).map_err(|e| fail(u.as_str(), e))?;
     Ok(FetchedPage {
         kind,
@@ -63,21 +101,15 @@ pub fn fetch<T: Transport>(
         retrieved_at: time,
     })
 }
-struct Session<'a, T> {
+struct Session<'a, T: Transport> {
+    gate: &'a mut dyn Gate<T>,
+    map: Option<usize>,
     f: &'a mut T,
     l: &'a FetchLimits,
     pins: BTreeMap<String, IpAddr>,
     files: BTreeMap<String, Vec<u8>>,
 }
 impl<'a, T: Transport> Session<'a, T> {
-    fn new(f: &'a mut T, l: &'a FetchLimits) -> Self {
-        Self {
-            f,
-            l,
-            pins: BTreeMap::new(),
-            files: BTreeMap::new(),
-        }
-    }
     fn port(&self, u: &Url) -> Result<u16, Refusal<T::Error>> {
         if !matches!(u.scheme(), "https" | "http")
             || !self.l.allowed.iter().any(|(s, _)| s == u.scheme())
@@ -123,16 +155,25 @@ impl<'a, T: Transport> Session<'a, T> {
     ) -> Result<(Url, Response), FetchError<T::Error>> {
         let mut left = if chain.is_some() { self.l.redirects } else { 5 };
         loop {
+            self.gate
+                .visit(self.f, &u, chain.is_some())
+                .map_err(|e| fail(u.as_str(), e))?;
             let address = self.pin(&u).map_err(|e| fail(u.as_str(), e))?;
             let limit = if let Some(c) = &mut chain {
                 c.push(u.to_string());
                 self.permit(&u).map_err(|e| fail(u.as_str(), e))?;
-                self.l.extract.page
+                self.map.unwrap_or(self.l.extract.page)
             } else {
                 self.l.robots
             };
-            let req = request(&u, address, limit, self.l.headers);
-            let r = self.f.get(req).map_err(|e| fail(u.as_str(), Get(e)))?;
+            let mut req = request(&u, address, limit, self.l.headers);
+            if chain.is_some() && self.map.is_some() {
+                req.headers[1].1 = "application/xml, text/xml";
+            }
+            let r = self
+                .gate
+                .send(self.f, req)
+                .map_err(|e| fail(u.as_str(), e))?;
             let location =
                 headers::validate(&r, self.l.headers).map_err(|e| fail(u.as_str(), e))?;
             if !matches!(r.status, 301 | 302 | 303 | 307 | 308) {
@@ -150,7 +191,9 @@ impl<'a, T: Transport> Session<'a, T> {
             let file = self.robots_file(u)?;
             self.files.entry(origin.to_owned()).or_insert(file)
         };
-        if robots::allowed(data, &u[Position::BeforePath..]) {
+        let rules = robots::rules(data, &u[Position::BeforePath..]);
+        self.gate.rules(u, &rules)?;
+        if rules.allowed() {
             Ok(())
         } else {
             Err(Disallowed)
