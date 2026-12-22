@@ -8,7 +8,7 @@ pub enum EncodingSource {
     Mark,
     /// HTTP Content-Type charset.
     Header,
-    /// HTML declaration in the first 1024 bytes.
+    /// HTML prescan in the first 1024 bytes, including XML declarations.
     Meta,
     /// No declaration, so UTF-8 was required.
     Default,
@@ -33,6 +33,10 @@ pub fn select<'a>(
     }
     let (label, source) = if let Some(value) = header {
         (value.as_bytes(), Header)
+    } else if bytes.starts_with(b"<\0?\0x\0") {
+        return Ok((UTF_16LE, Meta, bytes));
+    } else if bytes.starts_with(b"\0<\0?\0x") {
+        return Ok((UTF_16BE, Meta, bytes));
     } else if let Some(value) = crate::prescan::label(&bytes[..bytes.len().min(1024)]) {
         (value, Meta)
     } else {

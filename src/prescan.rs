@@ -75,7 +75,11 @@ fn attributes<'a>(s: &mut Bytes<'a>) -> Option<Attributes<'a>> {
             *s = &s[1..];
             return Some(attrs);
         }
-        let key = take(s, |b| delimiter(b) || b == b'=');
+        // An initial '=' belongs to the name (HTML 'get an attribute').
+        let start = *s;
+        *s = &s[1..];
+        take(s, |b| delimiter(b) || b == b'=');
+        let key = &start[..start.len() - s.len()];
         *s = s.trim_ascii_start();
         let v = if let Some(rest) = s.strip_prefix(b"=") {
             *s = rest;
@@ -87,57 +91,50 @@ fn attributes<'a>(s: &mut Bytes<'a>) -> Option<Attributes<'a>> {
     }
 }
 
-// Unlike a bare byte prescan, ignore apparent declarations in raw text.
-fn skip_raw<'a>(mut s: Bytes<'a>, name: Bytes) -> Option<Bytes<'a>> {
-    while let Some(i) = s.windows(2).position(|w| w == b"</") {
-        s = &s[i + 2..];
-        if s.get(..name.len())?.eq_ignore_ascii_case(name) && delimiter(*s.get(name.len())?) {
-            s = &s[name.len()..];
-            attributes(&mut s)?;
-            return Some(s);
-        }
-    }
-    None
-}
-
-fn raw(name: Bytes) -> bool {
-    [
-        b"script".as_slice(),
-        b"style",
-        b"title",
-        b"textarea",
-        b"xmp",
-        b"iframe",
-        b"noembed",
-        b"noframes",
-        b"noscript",
-    ]
-    .iter()
-    .any(|tag| name.eq_ignore_ascii_case(tag))
-}
-
-pub fn label(mut s: Bytes) -> Option<Bytes> {
+// WHATWG "Loop": ordinary start and end tags consume only their attributes.
+// The next byte is scanned even inside script, title, or template.
+fn meta(mut s: Bytes) -> Option<Bytes> {
     while let Some(i) = s.iter().position(|&b| b == b'<') {
         s = &s[i + 1..];
-        if let Some(comment) = s.strip_prefix(b"!--") {
-            s = &comment[comment.windows(3).position(|w| w == b"-->")? + 3..];
-        } else if matches!(s.first()?, b'!' | b'?' | b'/') {
-            take(&mut s, |b| b == b'>');
-        } else if s[0].is_ascii_alphabetic() {
-            let name = take(&mut s, delimiter);
-            let attrs = attributes(&mut s)?;
-            if name.eq_ignore_ascii_case(b"meta")
-                && let Some(v) = attrs.label()
-            {
+        if s.starts_with(b"!--") {
+            // The opening hyphens can also close the comment.
+            s = &s[s.windows(3).position(|w| w == b"-->")? + 3..];
+        } else if s.get(..4)?.eq_ignore_ascii_case(b"meta") && delimiter(*s.get(4)?) {
+            s = &s[4..];
+            if let Some(v) = attributes(&mut s)?.label() {
                 return Some(v);
             }
-            if name.eq_ignore_ascii_case(b"plaintext") {
-                return None;
-            }
-            if raw(name) {
-                s = skip_raw(s, name)?;
-            }
+        } else if s
+            .strip_prefix(b"/")
+            .unwrap_or(s)
+            .first()?
+            .is_ascii_alphabetic()
+        {
+            take(&mut s, |b| b.is_ascii_whitespace() || b == b'>');
+            attributes(&mut s)?;
+        } else if matches!(s.first()?, b'!' | b'?' | b'/') {
+            take(&mut s, |b| b == b'>');
         }
     }
     None
+}
+
+// WHATWG "get an XML encoding": both names are case-sensitive.
+fn xml(s: Bytes) -> Option<Bytes> {
+    let s = s.strip_prefix(b"<?xml")?;
+    let end = s.iter().position(|&b| b == b'>')?;
+    let i = s[..end].windows(8).position(|w| w == b"encoding")?;
+    let mut rest = &s[i + 8..];
+    take(&mut rest, |b| b > 0x20);
+    rest = rest.strip_prefix(b"=")?;
+    take(&mut rest, |b| b > 0x20);
+    let (&quote @ (b'\'' | b'"'), tail) = rest.split_first()? else {
+        return None;
+    };
+    let label = &tail[..tail.iter().position(|&b| b == quote)?];
+    (!label.is_empty() && label.iter().all(|&b| b > 0x20)).then_some(label)
+}
+
+pub fn label(prefix: Bytes) -> Option<Bytes> {
+    meta(prefix).or_else(|| xml(prefix))
 }
