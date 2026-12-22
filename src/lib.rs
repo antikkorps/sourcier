@@ -4,6 +4,7 @@ mod prescan;
 pub use encoding::{EncodingInfo, EncodingSource};
 mod input;
 mod passages;
+mod plain;
 mod text;
 mod tokens;
 mod tree;
@@ -13,7 +14,7 @@ use sha2::{Digest, Sha256};
 /// Inclusive input and passage limits.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
-    /// Maximum raw HTML length in bytes. Decoded UTF-8 can occupy up to three times this size.
+    /// Maximum raw page length in bytes. Decoded UTF-8 can occupy up to three times this size.
     pub page: usize,
     /// Maximum URL length.
     pub url: usize,
@@ -25,9 +26,20 @@ pub struct Limits {
     pub tag: usize,
 }
 
+/// Interpretation selected by the caller or final Content-Type.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PageKind {
+    /// HTML or XHTML.
+    Html,
+    /// Literal plain text.
+    Text,
+}
+
 /// Shared source metadata and passages in reading order.
 #[derive(Debug)]
 pub struct Document {
+    /// How the bytes were interpreted.
+    pub kind: PageKind,
     /// Selected character encoding and its origin.
     pub encoding: EncodingInfo,
     /// Opaque source identifier.
@@ -47,7 +59,7 @@ pub struct Document {
 /// A fragment with byte offsets into its document's extracted text.
 #[derive(Debug)]
 pub struct Passage {
-    /// Whether this slice came from a preformatted HTML block.
+    /// Whether this slice came from plain text or a preformatted HTML block.
     pub preformatted: bool,
     /// Inclusive start.
     pub start: usize,
@@ -66,7 +78,7 @@ pub enum ExtractError {
     EmptyUrl,
     /// Source identifier exceeds the byte limit.
     UrlTooLong,
-    /// HTML exceeds the byte limit.
+    /// Page exceeds the byte limit.
     PageTooLarge,
     /// Element nesting exceeds the depth limit.
     TooDeep,
@@ -101,27 +113,39 @@ pub fn extract_with_charset(
     limits: Limits,
     charset: Option<&str>,
 ) -> Result<Document, ExtractError> {
-    input::validate(html, url, limits)?;
-    let (codec, source, payload) = encoding::select(html, charset)?;
-    let nodes = tokens::parse(payload, limits, codec)?;
-    let mut page_sha256 = String::with_capacity(64);
-    for byte in Sha256::digest(html) {
-        use std::fmt::Write;
-        let _ = write!(page_sha256, "{byte:02x}");
-    }
-    let body = text::body(&nodes);
+    extract_with_kind(html, url, retrieved_at, limits, PageKind::Html, charset)
+}
+
+/// Extract an explicit page kind with an optional unquoted HTTP charset.
+pub fn extract_with_kind(
+    bytes: &[u8],
+    url: &str,
+    retrieved_at: i64,
+    limits: Limits,
+    kind: PageKind,
+    charset: Option<&str>,
+) -> Result<Document, ExtractError> {
+    input::validate(bytes, url, limits)?;
+    let (codec, source, payload) = encoding::select(bytes, charset, kind)?;
+    let (title, body) = match kind {
+        PageKind::Html => {
+            let nodes = tokens::parse(payload, limits, codec)?;
+            (text::title(&nodes), text::body(&nodes))
+        }
+        PageKind::Text => (String::new(), plain::read(payload, codec)?),
+    };
     let passages = passages::split(&body, limits.passage);
-    let extracted_text = body.text;
     Ok(Document {
+        kind,
         encoding: EncodingInfo {
             name: codec.name(),
             source,
         },
         url: url.into(),
         retrieved_at,
-        title: text::title(&nodes),
-        extracted_text,
-        page_sha256,
+        title,
+        extracted_text: body.text,
+        page_sha256: fingerprint(bytes),
         passages,
     })
 }
@@ -154,3 +178,12 @@ pub use fetch::*;
 mod net;
 #[cfg(feature = "net")]
 pub use net::{NetError, NetTransport};
+
+fn fingerprint(bytes: &[u8]) -> String {
+    let mut hash = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        use std::fmt::Write;
+        let _ = write!(hash, "{byte:02x}");
+    }
+    hash
+}

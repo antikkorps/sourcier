@@ -28,3 +28,11 @@ pub fn validate(bytes: &[u8], url: &str, limits: crate::Limits) -> Result<(), Ex
     }
     Ok(())
 }
+
+pub fn valid_text(part: &[u8]) -> Result<&str, ExtractError> {
+    if let Some(n) = part.iter().position(|&b| b == 0) {
+        str::from_utf8(&part[..n]).map_err(|_| ExtractError::InvalidUtf8)?;
+        return Err(ExtractError::InvalidPage);
+    }
+    str::from_utf8(part).map_err(|_| ExtractError::InvalidUtf8)
+}

@@ -19,7 +19,7 @@ impl<E: Display> Display for FetchError<E> {
             Disallowed => "is disallowed by robots.txt",
             Robots(e) => return write!(f, "was blocked by robots.txt because {e}"),
             Status(code) => return write!(f, "returned HTTP status {code}"),
-            MediaType => "did not declare an HTML media type",
+            MediaType => "did not declare a supported page media type",
             Encoding => "returned a content encoding other than identity",
             InvalidHeader => "returned an invalid or ambiguous response header",
             HeadersTooLarge => "returned headers exceeding the byte limit",

@@ -16,10 +16,11 @@ fn expected_error(name: &str) -> Option<ExtractError> {
 fn check_passages(doc: Document, limit: usize, name: &str) {
     assert_eq!(
         doc.passages.is_empty(),
-        doc.extracted_text.is_empty(),
+        doc.extracted_text.trim().is_empty(),
         "{name}"
     );
     for p in doc.passages {
+        assert!(!p.text.trim().is_empty(), "{name}");
         assert!((1..=limit).contains(&p.text.len()), "{name}");
         assert_eq!(
             doc.extracted_text.get(p.start..p.end),
@@ -55,4 +56,17 @@ fn every_fixture_obeys_byte_bounds() {
             }
         }
     }
+}
+
+#[test]
+fn whitespace_only_pre_between_prose_blocks() {
+    let limits = Limits {
+        page: 100,
+        url: 8,
+        passage: 8,
+        depth: 10,
+        tag: 64,
+    };
+    let doc = extract(b"<p>one</p><pre>&nbsp;</pre><p>two</p>", "url", 0, limits).unwrap();
+    check_passages(doc, limits.passage, "mixed blocks");
 }

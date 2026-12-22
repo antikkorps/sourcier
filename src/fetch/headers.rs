@@ -45,7 +45,10 @@ pub(super) fn validate<E>(r: &Response, left: usize) -> Result<Option<&str>, Ref
     field(r, "Content-Type")?;
     field(r, "Location")
 }
-pub(super) fn page<E>(r: &Response, cap: usize) -> Result<Option<&str>, Refusal<E>> {
+pub(super) fn page<E>(
+    r: &Response,
+    cap: usize,
+) -> Result<(crate::PageKind, Option<&str>), Refusal<E>> {
     if r.status != 200 {
         return Err(Status(r.status));
     }
@@ -54,12 +57,16 @@ pub(super) fn page<E>(r: &Response, cap: usize) -> Result<Option<&str>, Refusal<
     }
     let mut parts = field(r, "Content-Type")?.ok_or(MediaType)?.split(';');
     let kind = parts.next().unwrap_or_default().trim();
-    if !kind.eq_ignore_ascii_case("text/html")
-        && !kind.eq_ignore_ascii_case("application/xhtml+xml")
+    let kind = if kind.eq_ignore_ascii_case("text/html")
+        || kind.eq_ignore_ascii_case("application/xhtml+xml")
     {
+        crate::PageKind::Html
+    } else if kind.eq_ignore_ascii_case("text/plain") {
+        crate::PageKind::Text
+    } else {
         return Err(MediaType);
-    }
-    charset(parts)
+    };
+    Ok((kind, charset(parts)?))
 }
 fn charset<'a, E>(parts: impl Iterator<Item = &'a str>) -> Result<Option<&'a str>, Refusal<E>> {
     let mut label = None;

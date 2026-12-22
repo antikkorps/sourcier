@@ -26,7 +26,8 @@ fn reject_headers() {
         ),
         ("Content-Length", "1,2", InvalidHeader),
         ("Content-Type", "text/html,text/plain", InvalidHeader),
-        ("Content-Type", "text/plain", MediaType),
+        ("Content-Type", "text/markdown", MediaType),
+        ("Content-Type", "application/json", MediaType),
     ] {
         let mut r = html();
         r.headers = vec![(name.into(), value.into())];
@@ -57,6 +58,7 @@ fn document() {
     let mut l = limits();
     l.allowed.push(("http".into(), 80));
     let d = fetch_and_extract("http://x.test", 99, &l, &mut f).unwrap();
+    assert_eq!(d.kind, PageKind::Html);
     assert_eq!(d.encoding.source, EncodingSource::Header);
     assert_eq!(d.url, URL);
     assert_eq!(d.retrieved_at, 99);
@@ -139,5 +141,47 @@ fn only_extraction_resolves_labels() {
             .encoding
             .source,
         EncodingSource::Mark
+    );
+}
+
+#[test]
+fn plain_after_redirect() {
+    let mut r = html();
+    r.headers[0].1 = b"Text/PLAIN; charset=\"latin1\"".to_vec();
+    r.body = b"<b>\x80\r\n  x".to_vec();
+    let mut f = fake(vec![reply(404), redirect("/file"), r]);
+    let p = fetch(URL, 7, &limits(), &mut f.clone()).unwrap();
+    assert_eq!(p.kind, PageKind::Text);
+    assert_eq!(p.charset.as_deref(), Some("latin1"));
+    let d = fetch_and_extract(URL, 7, &limits(), &mut f).unwrap();
+    assert_eq!(d.kind, p.kind);
+    assert_eq!(d.url, "https://a.test/file");
+    assert_eq!(d.extracted_text, "<b>€\n  x");
+    assert!(d.passages[0].preformatted);
+}
+
+#[test]
+fn plain_charset() {
+    let mut r = html();
+    r.headers[0].1 = b"text/plain; charset=unknown".to_vec();
+    let mut f = fake(vec![reply(404), r.clone()]);
+    assert_eq!(
+        fetch(URL, 1, &limits(), &mut f.clone())
+            .unwrap()
+            .charset
+            .as_deref(),
+        Some("unknown")
+    );
+    assert_eq!(
+        fetch_and_extract(URL, 1, &limits(), &mut f)
+            .unwrap_err()
+            .reason,
+        Extract(ExtractError::UnsupportedEncoding)
+    );
+    r.headers[0].1 = b"text/plain; charset=a b".to_vec();
+    r.body = include_bytes!("../pages/marked.html").to_vec();
+    assert_eq!(
+        reason(URL, &limits(), &mut fake(vec![reply(404), r])),
+        InvalidHeader
     );
 }
