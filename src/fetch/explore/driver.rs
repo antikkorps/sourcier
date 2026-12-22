@@ -9,6 +9,7 @@ pub struct Explorer<'a, T: ExploreTransport> {
     pub(super) s: State,
     time: i64,
     pub(super) queue: Queue,
+    pub(super) files: robots::Files,
     hashes: BTreeMap<String, String>,
 }
 impl ExploreOptions {
@@ -65,6 +66,7 @@ impl<'a, T: ExploreTransport> Explorer<'a, T> {
             s,
             time,
             queue: Queue::default(),
+            files: robots::Files::new(),
             hashes: BTreeMap::new(),
         };
         for raw in seeds {
@@ -111,7 +113,14 @@ impl<'a, T: ExploreTransport> Explorer<'a, T> {
         let raw = &c.url;
         let l = &self.o.fetch;
         let u = policy::parse(raw, None, l.extract.url)?;
-        let (u, r, chain) = policy::read(u, l, self.t, &mut Guard(&mut self.s, &self.o), None)?;
+        let (u, r, chain) = policy::read(
+            u,
+            l,
+            self.t,
+            &mut Guard(&mut self.s, &self.o),
+            &mut self.files,
+            None,
+        )?;
         let p = policy::page(u, r, chain, self.time, l)?;
         crate::extract_with_kind(
             &p.bytes,

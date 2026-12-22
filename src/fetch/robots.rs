@@ -2,20 +2,30 @@ use super::{Response, Stop, pattern};
 use std::time::Duration;
 
 #[derive(Default)]
-pub(super) struct Rules<'a> {
+pub(super) struct Rules {
     pub delay: Option<Result<Duration, Stop>>,
-    pub maps: Vec<&'a str>,
+    pub maps: String,
     // A matching specific group replaces all wildcard groups, even if empty.
     rank: u8,
     current: u8,
     in_rules: bool,
     delay_group: u8,
     after_delay: bool,
-    best: Option<(usize, bool)>,
+    // Store unexpanded values so escaping cannot inflate the cache.
+    paths: String,
 }
-impl<'a> Rules<'a> {
-    pub fn allowed(&self) -> bool {
-        self.best.is_none_or(|(_, allow)| allow)
+impl Rules {
+    pub fn allowed(&self, target: &str) -> bool {
+        let path = pattern::normalize(&target.replace('*', "%2A").replace('$', "%24"));
+        self.paths
+            .lines()
+            .filter_map(|line| {
+                let (flag, value) = line.split_at(1);
+                let p = normalize_rule(value);
+                pattern::matches(&p, &path).then_some((p.len(), flag == "+"))
+            })
+            .max()
+            .is_none_or(|(_, allow)| allow)
     }
     fn agent(&mut self, name: &str) {
         if self.in_rules {
@@ -40,11 +50,11 @@ impl<'a> Rules<'a> {
         self.delay_group = self.delay_group.max(rank);
         if rank > self.rank {
             self.rank = rank;
-            self.best = None;
+            self.paths.clear();
             self.delay = None;
         }
     }
-    fn line(&mut self, line: &'a str, path: &str) {
+    fn line(&mut self, line: &str) {
         let Some((key, value)) = line.split('#').next().unwrap_or_default().split_once(':') else {
             return;
         };
@@ -54,7 +64,8 @@ impl<'a> Rules<'a> {
             return;
         }
         if key.eq_ignore_ascii_case("sitemap") {
-            self.maps.push(value);
+            self.maps.push_str(value);
+            self.maps.push('\n');
             return;
         }
         if key.eq_ignore_ascii_case("crawl-delay") {
@@ -71,20 +82,21 @@ impl<'a> Rules<'a> {
         }
         self.in_rules = true;
         self.after_delay = true;
-        self.path(value, path, allow);
+        self.path(value, allow);
     }
-    fn path(&mut self, value: &str, path: &str, allow: bool) {
+    fn path(&mut self, value: &str, allow: bool) {
         if self.current == 0 || self.current != self.rank || !value.starts_with(['/', '*']) {
             return;
         }
-        let (literal, end) = value.strip_suffix('$').map_or((value, ""), |v| (v, "$"));
-        let prefix = if value.starts_with('*') { "/" } else { "" };
-        let p = prefix.to_owned() + &pattern::normalize(&literal.replace('$', "%24")) + end;
-        let candidate = Some((p.len(), allow));
-        if candidate > self.best && pattern::matches(&p, path) {
-            self.best = candidate
-        }
+        self.paths.push(if allow { '+' } else { '-' });
+        self.paths.push_str(value);
+        self.paths.push('\n');
     }
+}
+fn normalize_rule(value: &str) -> String {
+    let (literal, end) = value.strip_suffix('$').map_or((value, ""), |v| (v, "$"));
+    let prefix = if value.starts_with('*') { "/" } else { "" };
+    prefix.to_owned() + &pattern::normalize(&literal.replace('$', "%24")) + end
 }
 pub(super) fn complete_lines(r: &Response, cap: usize) -> &[u8] {
     let mut data = &r.body[..cap.min(r.body.len())];
@@ -97,8 +109,9 @@ pub(super) fn complete_lines(r: &Response, cap: usize) -> &[u8] {
     }
     data
 }
-pub(super) fn rules<'a>(data: &'a [u8], target: &str) -> Rules<'a> {
-    let path = pattern::normalize(&target.replace('*', "%2A").replace('$', "%24"));
+pub(super) type Files = std::collections::BTreeMap<String, Option<Rules>>;
+
+pub(super) fn rules(data: &[u8]) -> Rules {
     let mut rules = Rules::default();
     for line in data
         .strip_prefix(b"\xef\xbb\xbf")
@@ -106,7 +119,7 @@ pub(super) fn rules<'a>(data: &'a [u8], target: &str) -> Rules<'a> {
         .split(|b| matches!(b, b'\r' | b'\n'))
     {
         if let Ok(line) = std::str::from_utf8(line) {
-            rules.line(line, &path);
+            rules.line(line);
         }
     }
     rules

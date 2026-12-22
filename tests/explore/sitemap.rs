@@ -90,7 +90,6 @@ fn maps() {
         s.log
             .iter()
             .skip(1)
-            .step_by(2)
             .map(|p| p.0.as_str())
             .collect::<Vec<_>>(),
         [

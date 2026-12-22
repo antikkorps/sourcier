@@ -19,7 +19,7 @@ pub fn fetch<T: Transport>(
 ) -> Result<FetchedPage, FetchError<T::Error>> {
     valid(l).map_err(|e| fail("<input>", Extract(e)))?;
     let u = parse(url, None, l.extract.url)?;
-    let (u, r, chain) = read(u, l, f, &mut (), None)?;
+    let (u, r, chain) = read(u, l, f, &mut (), &mut robots::Files::new(), None)?;
     page(u, r, chain, time, l)
 }
 pub(super) fn valid(l: &FetchLimits) -> Result<(), ExtractError> {
@@ -32,7 +32,7 @@ pub(super) trait Gate<T: Transport> {
     fn visit(&mut self, _: &T, _: &Url, _: bool) -> Result<(), Refusal<T::Error>> {
         Ok(())
     }
-    fn rules(&mut self, _: &Url, _: &robots::Rules) -> Result<(), Refusal<T::Error>> {
+    fn rules(&mut self, _: &Url, _: &mut robots::Rules) -> Result<(), Refusal<T::Error>> {
         Ok(())
     }
     fn send(&mut self, t: &mut T, req: Request) -> Result<Response, Refusal<T::Error>> {
@@ -45,6 +45,7 @@ pub(super) fn read<T: Transport>(
     l: &FetchLimits,
     f: &mut T,
     gate: &mut dyn Gate<T>,
+    files: &mut robots::Files,
     map: Option<usize>,
 ) -> Result<(Url, Response, Vec<String>), FetchError<T::Error>> {
     let mut session = Session {
@@ -53,7 +54,7 @@ pub(super) fn read<T: Transport>(
         gate,
         map,
         pins: BTreeMap::new(),
-        files: BTreeMap::new(),
+        files,
     };
     let mut chain = Vec::new();
     let (u, r) = session.follow(u, Some(&mut chain))?;
@@ -82,7 +83,7 @@ struct Session<'a, T: Transport> {
     f: &'a mut T,
     l: &'a FetchLimits,
     pins: BTreeMap<String, IpAddr>,
-    files: BTreeMap<String, Vec<u8>>,
+    files: &'a mut robots::Files,
 }
 impl<'a, T: Transport> Session<'a, T> {
     fn port(&self, u: &Url) -> Result<u16, Refusal<T::Error>> {
@@ -164,27 +165,31 @@ impl<'a, T: Transport> Session<'a, T> {
     fn permit(&mut self, u: &Url) -> Result<(), Refusal<T::Error>> {
         // A redirected file governs the requesting origin, not its final URL.
         let origin = &u[..Position::BeforePath];
-        let data = if let Some(file) = self.files.get(origin) {
-            file
-        } else {
-            let file = self.robots_file(u)?;
-            self.files.entry(origin.to_owned()).or_insert(file)
-        };
-        let rules = robots::rules(data, &u[Position::BeforePath..]);
-        self.gate.rules(u, &rules)?;
-        if rules.allowed() {
+        if !self.files.contains_key(origin) {
+            // A failed read leaves a denial in place for the rest of the run.
+            self.files.insert(origin.to_owned(), None);
+            let rules = self.robots_file(u)?;
+            self.files.insert(origin.to_owned(), Some(rules));
+        }
+        let rules = self
+            .files
+            .get_mut(origin)
+            .and_then(Option::as_mut)
+            .ok_or(Disallowed)?;
+        self.gate.rules(u, rules)?;
+        if rules.allowed(&u[Position::BeforePath..]) {
             Ok(())
         } else {
             Err(Disallowed)
         }
     }
-    fn robots_file(&mut self, u: &Url) -> Result<Vec<u8>, Refusal<T::Error>> {
+    fn robots_file(&mut self, u: &Url) -> Result<robots::Rules, Refusal<T::Error>> {
         let start =
             parse("/robots.txt", Some(u), self.l.extract.url).map_err(|e| Robots(Box::new(e)))?;
         let (end, r) = self.follow(start, None).map_err(|e| Robots(Box::new(e)))?;
         match r.status {
-            400..=499 => Ok(Vec::new()),
-            200 => Ok(robots::complete_lines(&r, self.l.robots).to_vec()),
+            400..=499 => Ok(robots::Rules::default()),
+            200 => Ok(robots::rules(robots::complete_lines(&r, self.l.robots))),
             s => Err(Robots(Box::new(fail(end.as_str(), Status(s))))),
         }
     }

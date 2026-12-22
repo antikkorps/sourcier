@@ -35,6 +35,7 @@ impl<T: ExploreTransport> Explorer<'_, T> {
             &self.o.fetch,
             self.t,
             &mut Guard(&mut self.s, &self.o),
+            &mut self.files,
             Some(m.bytes),
         )?;
         headers::sitemap(&r, m.bytes).map_err(|e| policy::fail(u.as_str(), e))?;

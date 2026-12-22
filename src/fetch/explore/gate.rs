@@ -86,7 +86,7 @@ impl<T: ExploreTransport> policy::Gate<T> for Guard<'_> {
         }
         Ok(())
     }
-    fn rules(&mut self, u: &Url, r: &robots::Rules) -> Result<(), Refusal<T::Error>> {
+    fn rules(&mut self, u: &Url, r: &mut robots::Rules) -> Result<(), Refusal<T::Error>> {
         let h = host(u);
         let s = &mut self.0;
         if let Some(delay) = r.delay {
@@ -109,7 +109,7 @@ impl<T: ExploreTransport> policy::Gate<T> for Guard<'_> {
             }
         }
         if s.seed && !s.mapping {
-            for raw in &r.maps {
+            for raw in std::mem::take(&mut r.maps).lines() {
                 s.add_map(raw, self.1)
             }
         }

@@ -21,7 +21,7 @@ fn pacing() {
     let r = s.run(opts());
     assert_eq!(
         s.log.iter().map(|x| x.1).collect::<Vec<_>>(),
-        [0, 1501, 3002, 4503]
+        [0, 1501, 3002]
     );
     assert_eq!(r.stopped.len(), 1);
 }
