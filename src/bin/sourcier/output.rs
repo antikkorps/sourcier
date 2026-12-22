@@ -32,7 +32,7 @@ fn source(s: EncodingSource) -> &'static str {
         EncodingSource::Default => "default",
     }
 }
-const PREFIX: &str = r#"{"schema":"sourcier-v1","type":"#;
+const PREFIX: &str = r#"{"schema":"sourcier-v2","type":"#;
 fn header(out: &mut impl Write, d: &Document, chain: &[String]) -> io::Result<()> {
     write!(
         out,
@@ -69,9 +69,10 @@ fn metadata(out: &mut impl Write, d: &Document) -> io::Result<()> {
     )?;
     writeln!(
         out,
-        r#""text_bytes":{},"after":{}}}"#,
+        r#""text_bytes":{},"after":{},"links_too_long":{}}}"#,
         d.extracted_text.len(),
-        Json(&d.extracted_text[end..])
+        Json(&d.extracted_text[end..]),
+        d.links_too_long
     )
 }
 
@@ -93,5 +94,25 @@ pub fn emit(out: &mut impl Write, d: &Document, chain: &[String]) -> io::Result<
         )?;
         end = p.end;
     }
+    links(out, d)?;
     out.flush()
+}
+
+fn links(out: &mut impl Write, d: &Document) -> io::Result<()> {
+    for a in &d.links {
+        write!(
+            out,
+            r#"{PREFIX}"link","url":{},"start":{},"end":{},"#,
+            Json(&a.url),
+            a.start,
+            a.end
+        )?;
+        writeln!(
+            out,
+            r#""text":{},"nofollow":{}}}"#,
+            Json(&a.text),
+            a.nofollow
+        )?;
+    }
+    Ok(())
 }

@@ -22,6 +22,7 @@ fn limits(port: u16) -> FetchLimits {
             passage: 128,
             depth: 32,
             tag: 128,
+            links: 10000,
         },
         2,
     );

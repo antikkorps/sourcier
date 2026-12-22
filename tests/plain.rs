@@ -6,6 +6,7 @@ const LIMITS: Limits = Limits {
     passage: 100,
     depth: 20,
     tag: 100,
+    links: 10000,
 };
 
 fn read(bytes: &[u8], charset: Option<&str>, limits: Limits) -> Result<Document, ExtractError> {

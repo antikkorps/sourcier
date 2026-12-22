@@ -1,6 +1,6 @@
 use crate::tree::Node;
 
-const EXCLUDED: &[&str] = &[
+pub(crate) const EXCLUDED: &[&str] = &[
     "head", "script", "style", "noscript", "template", "title", "svg", "math", "iframe", "object",
     "canvas", "audio", "video", "button", "select", "datalist", "textarea",
 ];
@@ -49,7 +49,7 @@ const BLOCKS: &[&str] = &[
 ];
 
 impl Node {
-    fn tag(&self) -> &str {
+    pub(crate) fn tag(&self) -> &str {
         self.name.as_ref().map_or("", |name| name.local.as_ref())
     }
 }

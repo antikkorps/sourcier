@@ -48,6 +48,7 @@ fn every_fixture_obeys_byte_bounds() {
                 passage,
                 depth: 64,
                 tag: 1024,
+                links: 10000,
             };
             let result = extract(&bytes, "source", 0, limits);
             match expected_error(name) {
@@ -66,6 +67,7 @@ fn whitespace_only_pre_between_prose_blocks() {
         passage: 8,
         depth: 10,
         tag: 64,
+        links: 10000,
     };
     let doc = extract(b"<p>one</p><pre>&nbsp;</pre><p>two</p>", "url", 0, limits).unwrap();
     check_passages(doc, limits.passage, "mixed blocks");

@@ -3,6 +3,7 @@ mod encoding;
 mod prescan;
 pub use encoding::{EncodingInfo, EncodingSource};
 mod input;
+mod links;
 mod passages;
 mod plain;
 mod text;
@@ -14,7 +15,8 @@ use sha2::{Digest, Sha256};
 /// Inclusive input and passage limits.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
-    /// Maximum raw page length in bytes. Decoded UTF-8 can occupy up to three times this size.
+    /// Separate byte ceiling for the raw page and for all reported link URLs combined.
+    /// Decoded UTF-8 can occupy up to three times this size.
     pub page: usize,
     /// Maximum URL length.
     pub url: usize,
@@ -24,6 +26,8 @@ pub struct Limits {
     pub depth: usize,
     /// Maximum bytes in one tag or comment, including delimiters.
     pub tag: usize,
+    /// Text-bearing anchors with href, before destination filtering.
+    pub links: usize,
 }
 
 /// Interpretation selected by the caller or final Content-Type.
@@ -54,6 +58,25 @@ pub struct Document {
     pub page_sha256: String,
     /// Ordered slices of the extracted text.
     pub passages: Vec<Passage>,
+    /// Links in document order, empty for plain text.
+    pub links: Vec<Link>,
+    /// Otherwise eligible destinations exceeding the URL byte limit.
+    pub links_too_long: usize,
+}
+
+/// One occurrence of a link in the extracted text.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Link {
+    /// Absolute HTTP(S) destination without a fragment.
+    pub url: String,
+    /// Inclusive UTF-8 byte offset.
+    pub start: usize,
+    /// Exclusive UTF-8 byte offset.
+    pub end: usize,
+    /// Exact slice of the extracted text.
+    pub text: String,
+    /// The rel attribute contains nofollow, ugc or sponsored.
+    pub nofollow: bool,
 }
 
 /// A fragment with byte offsets into its document's extracted text.
@@ -67,6 +90,15 @@ pub struct Passage {
     pub end: usize,
     /// Plain text between these offsets.
     pub text: String,
+}
+
+/// Which link limit the page exceeded.
+#[derive(Debug, PartialEq, Eq)]
+pub enum LinkLimit {
+    /// Number of text-bearing anchors before filtering.
+    Count,
+    /// Total serialized bytes of the reported URLs.
+    UrlBytes,
 }
 
 /// Reason extraction failed.
@@ -84,6 +116,8 @@ pub enum ExtractError {
     TooDeep,
     /// A tag or comment exceeds its byte limit.
     TagTooLong,
+    /// The anchor count or combined URL size exceeded its limit.
+    TooManyLinks(LinkLimit),
     /// Empty input or embedded NUL.
     InvalidPage,
     /// The winning label is unknown or forbidden.
@@ -127,12 +161,14 @@ pub fn extract_with_kind(
 ) -> Result<Document, ExtractError> {
     input::validate(bytes, url, limits)?;
     let (codec, source, payload) = encoding::select(bytes, charset, kind)?;
-    let (title, body) = match kind {
+    let (title, body, links, links_too_long) = match kind {
         PageKind::Html => {
             let nodes = tokens::parse(payload, limits, codec)?;
-            (text::title(&nodes), text::body(&nodes))
+            let body = text::body(&nodes);
+            let (links, skipped) = links::read(&nodes, &body.text, url, limits, codec)?;
+            (text::title(&nodes), body, links, skipped)
         }
-        PageKind::Text => (String::new(), plain::read(payload, codec)?),
+        PageKind::Text => (String::new(), plain::read(payload, codec)?, vec![], 0),
     };
     let passages = passages::split(&body, limits.passage);
     Ok(Document {
@@ -147,6 +183,8 @@ pub fn extract_with_kind(
         extracted_text: body.text,
         page_sha256: fingerprint(bytes),
         passages,
+        links,
+        links_too_long,
     })
 }
 
@@ -163,6 +201,10 @@ impl std::fmt::Display for ExtractError {
             Self::PageTooLarge => "page exceeds the byte limit",
             Self::TooDeep => "element nesting exceeds the depth limit",
             Self::TagTooLong => "tag or comment exceeds the byte limit",
+            Self::TooManyLinks(LinkLimit::Count) => "page exceeds the link count limit",
+            Self::TooManyLinks(LinkLimit::UrlBytes) => {
+                "combined link URLs exceed the page byte limit"
+            }
             Self::InvalidPage => "empty page or embedded NUL",
             Self::UnsupportedEncoding => "unknown or forbidden encoding",
             Self::InvalidUtf8 => "invalid UTF-8 byte sequence",

@@ -200,6 +200,7 @@ fn sources() {
                 passage: 4,
                 depth: 8,
                 tag: 8,
+                links: 10000,
             },
         )
         .unwrap();

@@ -1,0 +1,4 @@
+{"schema":"sourcier-v2","type":"document","url":"https://example.org/a","chain":["https://example.org/a"],"title":"","retrieved_at":0,"page_sha256":"8348abd3c87db64f95ef5452f758b02e0182da2162534b9e62c2c84f0e53d1b3","encoding":"UTF-8","encoding_source":"default","kind":"html","text_bytes":7,"after":"","links_too_long":0}
+{"schema":"sourcier-v2","type":"passage","start":0,"end":5,"before":"","text":"Café","preformatted":false}
+{"schema":"sourcier-v2","type":"passage","start":6,"end":7,"before":"\n","text":"B","preformatted":false}
+{"schema":"sourcier-v2","type":"link","url":"https://example.org/b","start":0,"end":7,"text":"Café\nB","nofollow":true}

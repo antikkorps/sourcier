@@ -13,6 +13,7 @@ fn limits() -> FetchLimits {
             passage: 40,
             depth: 20,
             tag: 80,
+            links: 10000,
         },
         2,
     )

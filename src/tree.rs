@@ -13,6 +13,7 @@ use std::{
 #[derive(Default)]
 pub(crate) struct Node {
     pub name: Option<QualName>,
+    pub target: Option<Box<crate::links::Target>>,
     pub text: String,
     pub children: Vec<usize>,
     depth: usize,
@@ -113,8 +114,9 @@ impl TreeSink for Tree {
             nodes[*id].name.as_ref().expect("element handle")
         })
     }
-    fn create_element(&self, name: QualName, _attrs: Vec<Attribute>, flags: ElementFlags) -> usize {
+    fn create_element(&self, name: QualName, attrs: Vec<Attribute>, flags: ElementFlags) -> usize {
         self.push(Node {
+            target: crate::links::target(&name, attrs),
             name: Some(name),
             integration: flags.mathml_annotation_xml_integration_point,
             ..Node::default()

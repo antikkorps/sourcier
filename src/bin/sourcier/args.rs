@@ -22,7 +22,7 @@ type Usage<T> = Result<T, String>;
 fn option(cmd: &str, key: &str) -> Usage<()> {
     let required = match key {
         "--time" | "--page-bytes" | "--url-bytes" | "--passage-bytes" | "--depth"
-        | "--tag-bytes" => return Ok(()),
+        | "--tag-bytes" | "--links" => return Ok(()),
         "--url" | "--kind" => "extract",
         "--redirects" | "--robots-bytes" | "--addresses" | "--header-bytes" | "--allowed"
         | "--timeout-seconds" => "fetch",
@@ -134,6 +134,7 @@ fn limits(o: &mut Options) -> Usage<Limits> {
         url: number(o, "--url-bytes", 8192, 1)?,
         passage: number(o, "--passage-bytes", 240, 4)?,
         depth: number(o, "--depth", 128, 1)?,
+        links: number(o, "--links", 10000, 1)?,
         tag: number(o, "--tag-bytes", 16384, 1)?,
     })
 }

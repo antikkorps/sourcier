@@ -11,6 +11,7 @@ fn parse(bytes: &[u8], depth: usize) -> Result<Document, ExtractError> {
             passage: 32,
             depth,
             tag: 1024,
+            links: 10000,
         },
     )
 }

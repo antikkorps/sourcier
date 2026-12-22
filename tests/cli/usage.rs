@@ -64,3 +64,15 @@ fn usage_messages() {
         ("other", "expected the command fetch or extract"),
     ]);
 }
+
+#[test]
+fn link_options() {
+    let range = format!("--links must be an integer from 1 to {}", usize::MAX);
+    check(&[
+        ("fetch u --links 0", &range),
+        (
+            "extract file --links 1 --links 1",
+            "--links was given twice",
+        ),
+    ]);
+}
