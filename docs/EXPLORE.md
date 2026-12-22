@@ -21,7 +21,8 @@ let report = explore(&["https://example.org/"], time, options, &mut io, |event| 
 
 The callback takes ownership. The explorer retains URL keys, digests and
 their first URLs, per-host counts and timing, and bounded work queues.
-It releases page bodies, links, robots files and DNS pins between candidates.
+It releases page bodies, links and DNS pins between candidates. Parsed
+robots decisions last for one exploration.
 The same bytes give just one document, even under different media types.
 Links at every successfully extracted address still contribute candidates
 because relative links depend on the final URL.
@@ -53,6 +54,12 @@ or sponsored unless `follow_marked` is set.
   uses one slot including failures and duplicate content. Redirects use one
   host slot per distinct host in that page chain. Depth and per-host limits
   default to the largest usize. Zero depth means seeds only.
+- Seeds, links, sitemap files and sitemap locations pass the URL checks
+  before admission. Rejected occurrences spend no pending, page, host or
+  file slot. The report counts disabled schemes in `scheme`, forbidden
+  ports in `port` and invalid, overlong or credential-bearing inputs in
+  `invalid_url`. A rejected sitemap file also counts in `maps_skipped`.
+  A forbidden redirect still fails the attempt that discovered it.
 - By default only hosts of admitted seeds are in scope. Use `Scope::Hosts`
   with exact host names or `Scope::Anywhere` to change this. Every hop,
   even a robots redirect, checks scope before DNS. Host identity ignores
@@ -77,6 +84,30 @@ or sponsored unless `follow_marked` is set.
   Custom transports must enforce this deadline inside DNS and GET and
   implement monotonic time and waiting in the same clock domain.
   Existing single fetches require only `Transport`.
+
+## Lifetime of robots decisions
+
+The first fetch at an origin (scheme, host and effective port) reads its
+`robots.txt`. A redirect of that file still governs the original origin.
+Every later path and query is checked against the selected rules. The
+delay continues to apply and sitemap declarations are processed once
+when eligible. A failed robots read keeps the origin closed. A new page
+still resolves and checks addresses afresh.
+
+Decisions expire together when the explorer finishes or is dropped.
+There is no timer or eviction during a run. Replacing a decision could
+change permissions midway and retrying a failed file would contact a
+site again after a refusal. Changes at a site become visible on the next
+run. Keep runs within 24 hours to follow the caching guidance in
+[RFC 9309 section 2.4](https://www.rfc-editor.org/rfc/rfc9309#section-2.4).
+
+Without redirects or sitemaps there is at most one origin per attempted
+page. With both enabled the bound is
+`(attempts + maps) × (1 + fetch.redirects)`. Each page or sitemap hop
+can introduce one origin. Redirects of robots files do not create more
+entries. The retained path and sitemap text per origin fits within
+`fetch.robots` bytes, plus the origin key, fixed decision data and
+collection overhead. Failed reads retain only a denial.
 
 ## Sitemaps
 
