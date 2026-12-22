@@ -281,7 +281,7 @@ chains (loop, downgrade, towards a private address, towards a refused port),
 and `robots.txt` files that are huge, empty, not UTF-8, or written with
 `CRLF`, a byte order mark, or rules in an unusual order.
 
-## Stage 2b — the real transport (current)
+## Stage 2b — the real transport (done)
 
 Stage 2a decides; stage 2b only carries. It is one implementation of the
 `Transport` trait that opens real connections, and it adds no rule about
@@ -416,10 +416,149 @@ a `Content-Length` larger and smaller than the body, a chunked body with a
 huge or malformed chunk size, the proxy variables, and a count of the
 connections and of the name resolutions made during one `fetch`.
 
+## Stage 3a — pages that are not UTF-8 (current)
+
+Until now a page that declares another encoding is refused. A large part of
+the older web is written in one: this stage reads them, and changes nothing
+for a page that is UTF-8.
+
+### What decides the encoding
+
+In this order, the first that applies:
+
+1. a byte order mark at the start of the page: UTF-8, UTF-16 little endian
+   or big endian;
+2. the `charset` of the `Content-Type` header, when the page was fetched;
+3. a `meta` declaration found in the first 1,024 bytes of the page, by
+   either form (`charset`, or `http-equiv="Content-Type"`);
+4. otherwise UTF-8.
+
+There is no guessing: no statistics on the bytes, nothing taken from the
+machine's locale, and no fallback to a Western encoding as browsers do. A
+page that declares nothing and is not valid UTF-8 is an error, as today.
+
+### Behaviour to pin down with tests
+
+1. **Labels.** A label names an encoding as the WHATWG Encoding Standard
+   says (`latin1` and `iso-8859-1` are windows-1252, case and surrounding
+   whitespace ignored). A label the standard does not know is
+   `UnsupportedEncoding`. So is one it maps to its "replacement" encoding
+   or to `x-user-defined`, and so is UTF-7, which the standard leaves out on
+   purpose: each has been used to slip markup past a filter.
+2. **Precedence and conflicts.** The order above, tested pairwise: a byte
+   order mark wins over the header, the header over a `meta`. A `meta` that
+   declares UTF-16 is read as declaring UTF-8, as the HTML standard asks:
+   the bytes that spell the declaration are not UTF-16.
+3. **Decoding.** The page is decoded to text before it is parsed. A byte
+   sequence that is not valid in the encoding is an error, not a
+   replacement character: nothing is extracted from a page partly
+   misread. A byte order mark is not part of the text.
+4. **What does not change.** `page_sha256` is still computed on the bytes
+   received. Offsets still point into the extracted text. Every behaviour
+   of stage 1 holds on the decoded text; a UTF-8 page gives the same
+   document as before, byte for byte, apart from the new field below.
+5. **What is reported.** The document says which encoding was used, by its
+   name in the standard, and what decided it (mark, header, `meta` or
+   default).
+6. **Bounded.** The page limit counts the bytes received. The plan says by
+   how much decoding can grow them at most, and the tag, passage and depth
+   limits apply to the decoded text. The time stays in proportion to the
+   size of the page.
+7. **Fetching.** Stage 2a no longer refuses a `charset` other than UTF-8 in
+   the `Content-Type`: it hands the label to the extraction, which applies
+   the rules above. A label that is not a valid token is refused as before.
+
+### Shape of the code
+
+A decoder that follows the WHATWG Encoding Standard is needed: propose it
+in the plan, with its licence and the packages it brings checked against
+`deny.toml`. The public interface changes (the extraction has to be told
+what the header declared): propose the change in the plan, and keep the
+call for a caller that has only bytes as simple as it is today.
+
+### Done when
+
+Each numbered behaviour has its tests, written first, on small pages
+written by hand and stored as bytes in the encoding they test (not
+converted when the test runs); the report under "Attack your own work"
+covers at least: every pair of conflicting declarations, a declaration past
+the 1,024th byte, a declaration inside a comment or a script, labels with
+odd case or spacing, UTF-7 and the replacement encodings, a page that
+switches to malformed bytes halfway, and a UTF-16 page with and without its
+mark.
+
+## Stage 3b — plain text (after 3a)
+
+A page served as `text/plain` gives passages too.
+
+1. **Fetching.** `text/plain` is accepted beside the two HTML types; the
+   `Accept` header asks for both, HTML first.
+2. **Encoding.** As stage 3a, without the `meta` step: a text has none.
+3. **Text and passages.** Nothing is parsed: `<b>` in a text file is the
+   four characters. The extracted text is the text, with runs of whitespace
+   collapsed to one space inside a paragraph and paragraphs separated by one
+   newline. A paragraph ends at a blank line. Each paragraph is a passage,
+   split by the passage limit as in stage 1. The title is empty.
+4. **Limits and errors.** The page limit, a NUL byte and an empty page as
+   in stage 1. The depth and tag limits do not apply.
+5. **The kind is reported.** The document says whether it was read as HTML
+   or as text. Without a `Content-Type` (a caller that has only bytes), the
+   caller says which; nothing is guessed from the bytes.
+
+Done when each behaviour has its tests, written first, and the report under
+"Attack your own work" covers at least: a text file full of tags, one with
+no blank line at all, one of only blank lines, Windows and old Mac line
+ends, and a 3 MiB single line.
+
+## The command line (after 3b)
+
+Until now Sourcier is a library. A program gives its passages to callers
+written in any language: this is how another tool takes them in.
+
+1. **Two commands.** `sourcier fetch URL` reads a page on the network
+   (stages 2 and 3). `sourcier extract FILE --url URL --time SECONDS` reads
+   a page the caller already has, with no network at all. `fetch` takes the
+   time from the clock of the machine unless `--time` is given: with the
+   budget and the certificates, the third and last place a clock is read.
+2. **Output.** JSON Lines on standard output, UTF-8, one object per line:
+   first the document (`"type":"document"`: the URL, the chain of URLs gone
+   through, the title, `retrieved_at`, `page_sha256`, the encoding and what
+   decided it, the kind), then one line per passage (`"type":"passage"`:
+   `start`, `end`, `text`), in the order of the page. Every line carries
+   `"schema":"sourcier-v1"`. The extracted text is not printed whole: the
+   passages and their offsets give it back.
+3. **A format that is kept.** The fields and their order are fixed and
+   written in `docs/OUTPUT.md` with an example. Changing them means a new
+   schema name, never a silent edit. The same input gives the same bytes on
+   output; a test compares them to a file kept in the repository.
+4. **Errors.** Nothing on standard output when the command fails: no
+   partial result. A sentence on standard error, and an exit code that
+   tells apart a wrong use of the command (2), a page refused by a rule
+   (3), and a failure of the network (4).
+5. **Limits.** Every limit of the library has an option and a default
+   written in `docs/OUTPUT.md`; the defaults are the ones a real page
+   passes (the tag limit that let a long reference page through was 4,096
+   bytes). No option turns a rule off: no way to skip `robots.txt`, the
+   address check or the certificate check.
+6. **Nothing else.** No configuration file, no environment variable read,
+   no colour, no progress display.
+
+How JSON is written (by hand or with a library) and how options are parsed
+are proposed in the plan, with licences and packages. The program lives
+behind a Cargo feature so that the library alone stays as small as it is.
+
+Done when each behaviour has its tests, written first, `extract` being
+tested by running the program on the pages of the repository, and the
+report under "Attack your own work" covers at least: text holding quotes,
+backslashes, control characters, line and paragraph separators (U+2028,
+U+2029) and characters outside the basic plane, each read back by a JSON
+parser; a closed output pipe; a file that does not exist or cannot be
+read; options given twice or with no value.
+
 ## Later stages (not to be started)
 
-- **Stage 3 — other encodings and formats** (declared encodings, plain text,
-  PDF).
+- **Other formats** (PDF first). Their dependencies are the maintainer's
+  decision.
 - **Stage 4 — finding pages for a query.** Its scope is not decided.
 
 ## Out of scope
