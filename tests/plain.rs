@@ -23,6 +23,14 @@ fn literal() {
     assert_eq!(d.extracted_text.as_bytes(), bytes);
     assert_eq!(d.title, "");
     assert_eq!(d.page_sha256, html.page_sha256);
+    assert_eq!(
+        d.page_sha256,
+        "8cedb9c4709c17c2e99fdd5acecd4c7ad1eb05a1c54ec851683f299a319ab7f2"
+    );
+    assert_eq!(
+        format!("{d:?}"),
+        format!("{:?}", read(bytes, None, LIMITS).unwrap())
+    );
     assert_eq!((d.url.as_str(), d.retrieved_at), ("url", 42));
 }
 

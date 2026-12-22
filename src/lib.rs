@@ -134,9 +134,7 @@ pub fn extract_with_kind(
         }
         PageKind::Text => (String::new(), plain::read(payload, codec)?),
     };
-
     let passages = passages::split(&body, limits.passage);
-    let extracted_text = body.text;
     Ok(Document {
         kind,
         encoding: EncodingInfo {
@@ -146,7 +144,7 @@ pub fn extract_with_kind(
         url: url.into(),
         retrieved_at,
         title,
-        extracted_text,
+        extracted_text: body.text,
         page_sha256: fingerprint(bytes),
         passages,
     })

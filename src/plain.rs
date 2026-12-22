@@ -11,6 +11,10 @@ pub fn read(bytes: &[u8], codec: &'static Encoding) -> Result<Body, ExtractError
         decoded.push_str(crate::input::valid_text(chunk)?);
         Ok(())
     })?;
+    Ok(paragraphs(&decoded))
+}
+
+fn paragraphs(decoded: &str) -> Body {
     let mut body = Body::default();
     let mut new_paragraph = true;
     for line in decoded.lines().flat_map(|line| line.split('\r')) {
@@ -35,5 +39,5 @@ pub fn read(bytes: &[u8], codec: &'static Encoding) -> Result<Body, ExtractError
         }
         new_paragraph = false;
     }
-    Ok(body)
+    body
 }
