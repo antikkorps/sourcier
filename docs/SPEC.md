@@ -179,7 +179,10 @@ resolved a second time.
 ### Input
 
 A URL, the time, the limits (stage 1's, plus: the number of redirections,
-the size of a `robots.txt`, and the ports allowed), and a transport.
+the size of a `robots.txt`, the scheme and port pairs allowed, the number of
+addresses a host may resolve to, by default 64, and the size of a response's
+headers, by default 64 KiB), and a transport. A `robots.txt` limit under
+512,000 bytes is an invalid limit: RFC 9309 asks for at least that much.
 
 By default only `https` on port 443 is allowed. A page read over plain
 `http` can be altered on its way by anyone between the site and the reader,
@@ -207,13 +210,18 @@ two stages and returns stage 1's document.
    IPv4 and IPv6, and an IPv6 address that carries one of them (IPv4-mapped,
    NAT64, 6to4). If **any** address of the host is refused, the fetch is
    refused: a name answering one public and one private address is an attack.
-   A host that resolves to nothing is an error of its own.
+   A host that resolves to nothing is an error of its own. A host is resolved
+   once per call: the page and its `robots.txt` go to the same checked
+   address. What an address alone cannot tell (a NAT64 prefix chosen by a
+   network, a subnet's broadcast address) is not caught here: the crate's
+   documentation says so and advises egress controls where it is deployed.
 3. **Redirections.** Followed by Sourcier, never by the transport, up to the
    limit. Each hop goes through rules 1, 2 and 5 again, as if it were the
    first. A redirection from `https` to `http` is refused, even when the
    caller allowed `http`. A loop is refused
    by the limit. A relative `Location` is resolved against the current URL;
-   a missing or unparsable one is an error.
+   a missing or unparsable one is an error. A redirection to the same URL
+   with another fragment is a loop like any other.
 4. **The request.** `GET` only. Headers: a `User-Agent` naming the tool, its
    version and the repository's address; `Accept: text/html`;
    `Accept-Encoding: identity`, so that no compressed body has to be
@@ -223,15 +231,21 @@ two stages and returns stage 1's document.
    origin is fetched under the same rules (its own size limit; what is over
    the limit is ignored, not an error) and obeyed as RFC 9309 says: the
    group for `sourcier` if there is one, else the group for `*`; the longest
-   matching rule wins, and `Allow` wins a tie; `*` and `$` in paths. A
-   status 4xx means there are no rules. A status 5xx, an unreachable host or
-   a refused redirection means everything is disallowed. A page disallowed
+   matching rule wins, and `Allow` wins a tie; `*` and `$` in paths, matched
+   without backtracking so that no pattern is slow to match. Its
+   redirections have their own budget of five, and the rules found at the
+   end apply to the origin asked. A line cut by the size limit is ignored;
+   lines that are not UTF-8 are skipped. A status 4xx means there are no
+   rules. Everything is disallowed on a status 5xx, an unreachable host, a
+   refused redirection, a chain longer than the budget, or a 2xx other than
+   200: where RFC 9309 leaves a choice, the stricter reading is taken. A page disallowed
    is an error that says so; it is not fetched.
 6. **The response.** Only status 200 is a page. The `Content-Type` must be
    `text/html` or `application/xhtml+xml`; a `charset` other than UTF-8
    there is stage 1's `UnsupportedEncoding`. A body cut by the transport at
    the page limit is `PageTooLarge`: nothing is extracted from a part of a
-   page.
+   page. A header that may appear once and appears twice or with two
+   values, and a `Content-Encoding` other than identity, are refused.
 7. **Errors.** Each refusal has its own error, which says which rule
    refused and on which URL of the chain.
 8. **Determinism.** With the same fake transport, the same call gives the
