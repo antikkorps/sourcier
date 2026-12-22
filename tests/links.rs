@@ -111,3 +111,18 @@ fn bounds() {
     assert_eq!(d.links.len(), 1);
     assert_eq!(d.links[0].url, "https://e.test/a");
 }
+
+#[test]
+fn legacy_query_and_label() {
+    let d = extract_with_charset(
+        b"<base href='?q=\xe9'><a href='#x'>\xe9</a>",
+        PAGE,
+        0,
+        L,
+        Some("latin1"),
+    )
+    .unwrap();
+    assert_eq!(d.links[0].url, "https://e.test/a/p?q=%E9");
+    assert_eq!(d.links[0].text, "é");
+    assert_eq!(d.links[0].end, 2);
+}

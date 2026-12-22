@@ -3,6 +3,7 @@ mod encoding;
 mod prescan;
 pub use encoding::{EncodingInfo, EncodingSource};
 mod input;
+mod links;
 mod passages;
 mod plain;
 mod text;
@@ -150,12 +151,14 @@ pub fn extract_with_kind(
 ) -> Result<Document, ExtractError> {
     input::validate(bytes, url, limits)?;
     let (codec, source, payload) = encoding::select(bytes, charset, kind)?;
-    let (title, body) = match kind {
+    let (title, body, links, links_too_long) = match kind {
         PageKind::Html => {
             let nodes = tokens::parse(payload, limits, codec)?;
-            (text::title(&nodes), text::body(&nodes))
+            let body = text::body(&nodes);
+            let (links, skipped) = links::read(&nodes, &body.text, url, limits, codec)?;
+            (text::title(&nodes), body, links, skipped)
         }
-        PageKind::Text => (String::new(), plain::read(payload, codec)?),
+        PageKind::Text => (String::new(), plain::read(payload, codec)?, vec![], 0),
     };
     let passages = passages::split(&body, limits.passage);
     Ok(Document {
@@ -170,8 +173,8 @@ pub fn extract_with_kind(
         extracted_text: body.text,
         page_sha256: fingerprint(bytes),
         passages,
-        links: vec![],
-        links_too_long: 0,
+        links,
+        links_too_long,
     })
 }
 
