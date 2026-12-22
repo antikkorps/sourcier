@@ -34,3 +34,8 @@ features = ["std", "tls12", "aws_lc_rs"]
 [dependencies.webpki-roots]
 version = "1"
 optional = true
+
+[[example]]
+name = "fetch"
+required-features = ["net"]
+test = false
