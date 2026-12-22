@@ -200,7 +200,6 @@ impl<'a, T: ExploreTransport> Explorer<'a, T> {
             Event::Page(d)
         }
     }
-    fn sitemaps(&mut self) {}
     pub fn finish(mut self) -> Report {
         self.s.report.pending = self.queue.len();
         self.s.report.end = if self.expired() {

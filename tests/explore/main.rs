@@ -231,6 +231,22 @@ fn maps() {
     });
     let r = s.run(o);
     assert_eq!(r.maps, 2);
-    assert_eq!(s.log[9].0, "a.test/p?a&b");
+    assert_eq!(
+        s.log
+            .iter()
+            .skip(1)
+            .step_by(2)
+            .map(|p| p.0.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "a.test/",
+            "a.test/i.xml",
+            "a.test/m.xml",
+            "a.test/one",
+            "a.test/two",
+            "a.test/p?a&b",
+            "a.test/three"
+        ]
+    );
 }
 mod sitemap;
