@@ -1,10 +1,139 @@
+mod args;
+mod output;
 #[cfg(test)]
 mod tests;
-fn main() {}
-#[cfg(test)]
-fn fetch<T: sourcier::Transport<Error = sourcier::NetError>>(
-    _: &[&str],
-    _: &mut T,
-) -> Result<String, u8> {
-    Err(0)
+use args::Args;
+use sourcier::{
+    Document, ExtractError, FetchError, NetError, NetTransport, Refusal, Transport,
+    extract_with_kind,
+};
+use std::{
+    fs::File,
+    io::{self, Read, Write},
+    process::ExitCode,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+#[derive(Debug)]
+struct Failure(u8, String);
+impl From<ExtractError> for Failure {
+    fn from(e: ExtractError) -> Self {
+        let code = match e {
+            ExtractError::InvalidLimits | ExtractError::EmptyUrl => 2,
+            _ => 3,
+        };
+        Self(code, e.to_string())
+    }
+}
+fn classify(reason: &Refusal<NetError>) -> u8 {
+    use Refusal::*;
+    match reason {
+        InvalidUrl => 2,
+        Extract(ExtractError::InvalidLimits | ExtractError::EmptyUrl) => 2,
+        Robots(e) => classify(&e.reason),
+        Empty => 4,
+        Resolve(NetError::HeadersTooLarge | NetError::InvalidRequest)
+        | Get(NetError::HeadersTooLarge | NetError::InvalidRequest) => 3,
+        Resolve(_) | Get(_) => 4,
+        _ => 3,
+    }
+}
+impl From<FetchError<NetError>> for Failure {
+    fn from(mut e: FetchError<NetError>) -> Self {
+        // Keep untrusted URLs, including query strings, out of diagnostics.
+        let code = classify(&e.reason);
+        let mut hop = &mut e;
+        loop {
+            hop.url = "The request".into();
+            let Refusal::Robots(next) = &mut hop.reason else {
+                break;
+            };
+            hop = next;
+        }
+        Self(code, e.to_string())
+    }
+}
+fn timestamp() -> Result<i64, Failure> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|d| d.as_secs().try_into().ok())
+        .ok_or_else(|| Failure(1, "cannot read the system time".into()))
+}
+fn read(path: &std::path::Path, limit: usize) -> Result<Vec<u8>, Failure> {
+    let mut bytes = Vec::new();
+    File::open(path)
+        .and_then(|f| {
+            f.take((limit as u64).saturating_add(1))
+                .read_to_end(&mut bytes)
+        })
+        .map_err(|e| Failure(1, format!("cannot read the input file ({e})")))?;
+    Ok(bytes)
+}
+fn document<T: Transport<Error = NetError>>(
+    a: Args,
+    transport: impl FnOnce(std::time::Duration) -> T,
+) -> Result<(Document, Vec<String>), Failure> {
+    match a {
+        Args::Extract {
+            path,
+            url,
+            kind,
+            time,
+            limits,
+        } => {
+            let bytes = read(&path, limits.page)?;
+            let d = extract_with_kind(&bytes, &url, time, limits, kind, None)?;
+            Ok((d, vec![url]))
+        }
+        Args::Fetch {
+            url,
+            time,
+            limits,
+            timeout,
+        } => {
+            let time = match time {
+                Some(n) => n,
+                None => timestamp()?,
+            };
+            let p = sourcier::fetch(&url, time, &limits, &mut transport(timeout))?;
+            let d = extract_with_kind(
+                &p.bytes,
+                &p.url,
+                time,
+                limits.extract,
+                p.kind,
+                p.charset.as_deref(),
+            )?;
+            Ok((d, p.chain))
+        }
+    }
+}
+fn run() -> Result<(), Failure> {
+    let args = args::parse(std::env::args_os().skip(1)).ok_or_else(|| {
+        Failure(
+            2,
+            "expected fetch URL or extract FILE --url URL --time SECONDS with valid options".into(),
+        )
+    })?;
+    let (doc, chain) = document(args, NetTransport::new)?;
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    output::emit(&mut out, &doc, &chain).map_err(|e| {
+        if e.kind() == io::ErrorKind::BrokenPipe {
+            Failure(1, String::new())
+        } else {
+            Failure(1, "cannot write the output".into())
+        }
+    })
+}
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(Failure(code, msg)) => {
+            if !msg.is_empty() {
+                let _ = writeln!(io::stderr().lock(), "sourcier: {msg}.");
+            }
+            ExitCode::from(code)
+        }
+    }
 }

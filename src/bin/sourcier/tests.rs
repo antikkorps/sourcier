@@ -2,7 +2,7 @@ use sourcier::*;
 use std::net::IpAddr;
 #[derive(Default)]
 struct Fake(Vec<Request>, Option<NetError>);
-impl Transport for Fake {
+impl Transport for &mut Fake {
     type Error = NetError;
     fn resolve(&mut self, _: &str) -> Result<Vec<IpAddr>, NetError> {
         Ok(vec!["8.8.8.8".parse().unwrap()])
@@ -29,7 +29,7 @@ impl Transport for Fake {
 #[test]
 fn redirect() {
     let mut f = Fake::default();
-    let json = super::fetch(
+    let json = fetch(
         &[
             "fetch",
             "http://example.org/a",
@@ -74,8 +74,15 @@ fn nested_errors() {
     ] {
         let mut f = Fake(vec![], Some(err));
         assert_eq!(
-            super::fetch(&["fetch", "https://example.org/a"], &mut f),
+            fetch(&["fetch", "https://example.org/a"], &mut f),
             Err(code)
         );
     }
+}
+fn fetch(args: &[&str], t: &mut Fake) -> Result<String, u8> {
+    let a = super::args::parse(args.iter().map(Into::into)).unwrap();
+    let (doc, chain) = super::document(a, |_| t).map_err(|e| e.0)?;
+    let mut out = vec![];
+    super::output::emit(&mut out, &doc, &chain).unwrap();
+    Ok(String::from_utf8(out).unwrap())
 }
