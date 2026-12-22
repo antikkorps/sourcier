@@ -1,0 +1,162 @@
+use crate::{Document, ExtractError, Limits};
+use std::net::{IpAddr, SocketAddr};
+
+/// Policy for a single call, including extraction bounds.
+#[derive(Clone, Debug)]
+pub struct FetchLimits {
+    /// Stage 1 bounds.
+    pub extract: Limits,
+    /// Maximum page redirects. Zero forbids them.
+    pub redirects: usize,
+    /// Maximum robots bytes, at least 512000.
+    pub robots: usize,
+    /// Permitted lowercase scheme and effective port pairs.
+    pub allowed: Vec<(String, u16)>,
+    /// Maximum answers per host.
+    pub addresses: usize,
+    /// Maximum response field bytes including separators.
+    pub headers: usize,
+}
+impl FetchLimits {
+    /// HTTPS on 443, 500 KiB robots, 64 answers and 64 KiB headers.
+    pub fn new(extract: Limits, redirects: usize) -> Self {
+        Self {
+            extract,
+            redirects,
+            robots: 512000,
+            allowed: vec![("https".into(), 443)],
+            addresses: 64,
+            headers: 65536,
+        }
+    }
+}
+/// A single GET. Connect only to the supplied socket address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Request {
+    /// Pinned peer and port.
+    pub address: SocketAddr,
+    /// HTTP or HTTPS in lowercase.
+    pub scheme: String,
+    /// Canonical host for authority and certificate validation.
+    pub host: String,
+    /// Origin-form target including query.
+    pub path: String,
+    /// Application headers.
+    pub headers: [(&'static str, &'static str); 3],
+    /// Body byte cap.
+    pub limit: usize,
+    /// Header byte cap.
+    pub header_limit: usize,
+}
+/// Unprocessed result of one GET.
+#[derive(Clone, Debug)]
+pub struct Response {
+    /// HTTP status code.
+    pub status: u16,
+    /// Individual fields, preserving repeats.
+    pub headers: Vec<(String, Vec<u8>)>,
+    /// Raw bytes up to the requested cap.
+    pub body: Vec<u8>,
+    /// True if more bytes existed.
+    pub cut: bool,
+}
+/// Stateless I/O boundary. Enforce caps while reading.
+pub trait Transport {
+    /// Failure returned by the adapter.
+    type Error: std::error::Error;
+    /// All addresses in preference order, never truncate.
+    fn resolve(&mut self, host: &str) -> Result<Vec<IpAddr>, Self::Error>;
+    /// No lookup, redirects, cookies, credentials, referrer or decoding.
+    fn get(&mut self, request: Request) -> Result<Response, Self::Error>;
+}
+/// A complete page ready for extraction.
+#[derive(Debug, PartialEq, Eq)]
+pub struct FetchedPage {
+    /// Unmodified bytes.
+    pub bytes: Vec<u8>,
+    /// Final canonical URL.
+    pub url: String,
+    /// Page URLs including both endpoints.
+    pub chain: Vec<String>,
+    /// Caller-supplied Unix seconds.
+    pub retrieved_at: i64,
+}
+/// Failure at a particular hop.
+#[derive(Debug, PartialEq, Eq)]
+pub struct FetchError<E> {
+    /// Canonical URL or redacted input description.
+    pub url: String,
+    /// Rule or operation that failed.
+    pub reason: Refusal<E>,
+}
+impl<E: std::error::Error> std::error::Error for FetchError<E> {}
+impl<E: std::fmt::Debug> std::fmt::Display for FetchError<E> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {:?}", self.url, self.reason)
+    }
+}
+/// Distinct causes of a failed fetch.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Refusal<E> {
+    /// Malformed URL or missing host.
+    InvalidUrl,
+    /// Scheme disabled.
+    Scheme,
+    /// User information present.
+    Credentials,
+    /// Port disabled for scheme.
+    Port,
+    /// Unsafe address.
+    NonPublic,
+    /// No address returned.
+    Empty,
+    /// Address cap exceeded.
+    TooMany,
+    /// HTTPS redirect to HTTP.
+    Downgrade,
+    /// Malformed redirect target.
+    InvalidLocation,
+    /// No redirect target.
+    MissingLocation,
+    /// Redirect budget exhausted.
+    RedirectLimit,
+    /// Robots rule denies access.
+    Disallowed,
+    /// Robots unavailable or refused.
+    Robots(Box<FetchError<E>>),
+    /// Unacceptable status.
+    Status(u16),
+    /// Missing or unsupported HTML type.
+    MediaType,
+    /// Unexpected content coding.
+    Encoding,
+    /// Ambiguous or malformed field.
+    InvalidHeader,
+    /// Response headers exceed cap.
+    HeadersTooLarge,
+    /// Stage 1 refusal.
+    Extract(ExtractError),
+    /// Resolution failed.
+    Resolve(E),
+    /// Request failed.
+    Get(E),
+}
+pub fn fetch<T: Transport>(
+    s: &str,
+    _t: i64,
+    _l: &FetchLimits,
+    _f: &mut T,
+) -> Result<FetchedPage, FetchError<T::Error>> {
+    Err(FetchError {
+        url: s.into(),
+        reason: Refusal::InvalidUrl,
+    })
+}
+pub fn fetch_and_extract<T: Transport>(
+    s: &str,
+    t: i64,
+    l: &FetchLimits,
+    f: &mut T,
+) -> Result<Document, FetchError<T::Error>> {
+    fetch(s, t, l, f).map(|_| unreachable!())
+}
