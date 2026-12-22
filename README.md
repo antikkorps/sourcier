@@ -19,6 +19,14 @@ The first two lines give the title and SHA-256 of the original bytes.
 Each passage starts with `start..end`, a tab and the passage text.
 Offsets count bytes in the extracted text, with the end excluded.
 
+HTML documents also report `Document.links` in page order. For each link,
+`&document.extracted_text[link.start..link.end]` equals `link.text`, even
+across passages. Empty and image-only anchors have no words to judge by
+and give no link. Plain text gives none. A positive `Limits.links` bounds
+text-bearing anchors before URL filtering. `Document.links_too_long` counts
+otherwise eligible URLs skipped for size. Treat destinations as untrusted.
+Extraction never follows them. See [link rules](docs/OUTPUT.md#links).
+
 For plain text use `extract_with_kind(bytes, url, time, limits, PageKind::Text, None)`.
 Pass an unquoted charset in place of `None` if known. A byte order mark wins,
 then the charset, then UTF-8. Markup and entities stay literal and the title

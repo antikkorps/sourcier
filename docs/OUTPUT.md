@@ -24,28 +24,36 @@ timestamp. Supplying it never changes the TLS clock or fetch budget.
 Run from the repository root with the program on your path.
 
 ```sh
-sourcier extract tests/pages/demo.html --url https://example.org/a --time 1700000000
+sourcier extract tests/pages/link.html --url https://example.org/a --time 0
 ```
 
-The file contains these UTF-8 bytes with one LF after A and no trailing LF.
+The file contains these UTF-8 bytes with no trailing LF.
 
 ```html
-<title>Demo</title><p>Café</p><pre>A
-B</pre>
+<a href="/b#x" rel="UGC"><p>Café</p><p>B</p></a>
 ```
 
-Standard output is exactly the following, including a final LF.
+Standard output includes a final LF.
 
 ```jsonl
-{"schema":"sourcier-v1","type":"document","url":"https://example.org/a","chain":["https://example.org/a"],"title":"Demo","retrieved_at":1700000000,"page_sha256":"d0514fabb0b23c2cdc2e6198ad56e872845253904d706d58c9cfe6016f883971","encoding":"UTF-8","encoding_source":"default","kind":"html","text_bytes":9,"after":""}
-{"schema":"sourcier-v1","type":"passage","start":0,"end":5,"before":"","text":"Café","preformatted":false}
-{"schema":"sourcier-v1","type":"passage","start":6,"end":9,"before":"\n","text":"A\nB","preformatted":true}
+{"schema":"sourcier-v2","type":"document","url":"https://example.org/a","chain":["https://example.org/a"],"title":"","retrieved_at":0,"page_sha256":"8348abd3c87db64f95ef5452f758b02e0182da2162534b9e62c2c84f0e53d1b3","encoding":"UTF-8","encoding_source":"default","kind":"html","text_bytes":7,"after":"","links_too_long":0}
+{"schema":"sourcier-v2","type":"passage","start":0,"end":5,"before":"","text":"Café","preformatted":false}
+{"schema":"sourcier-v2","type":"passage","start":6,"end":7,"before":"\n","text":"B","preformatted":false}
+{"schema":"sourcier-v2","type":"link","url":"https://example.org/b","start":0,"end":7,"text":"Café\nB","nofollow":true}
 ```
 
-## Reading sourcier-v1
+## Changes from sourcier-v1
+
+Every line now carries `sourcier-v2`, even for pages without links. The
+document gains a final integer field, `links_too_long`. Passage fields
+keep their order. Link records follow all passages in document order.
+Only passages and the document's `after` contribute to reconstruction.
+
+## Reading sourcier-v2
 
 Read one UTF-8 JSON object per LF, without a BOM or extra spacing. There is
-exactly one document followed by zero or more passages in reading order.
+exactly one document followed by zero or more passages in reading order,
+then zero or more links.
 Every key shown above is required, in that order. Changing the fields or
 their order requires a new schema. The same bytes, metadata, chain and limits
 give the same output.
@@ -66,7 +74,31 @@ give the same output.
   end (initially zero) to the current start. `after` holds the remainder,
   including any trailing nonbreaking spaces. With no passages it contains
   all extracted text. In the example Café takes five bytes, then a newline
-  separates the two blocks. The result is nine bytes.
+  separates the two blocks and B takes one byte. The result is seven bytes.
+
+### Links
+
+Each HTML body anchor with an href and extracted words can give one link.
+`start` and `end` enclose its first through last non-whitespace characters,
+even inside `pre`. The UTF-8 slice is exactly `text`, including internal
+block separators and spaces across passage cuts. Empty, whitespace-only
+and image-only anchors (even with alt text) give no link. Plain text gives
+no links, including Markdown.
+
+Resolve against the final page URL. The first HTML `base` with an href in
+document tree order applies even to earlier links. A failed parse or a
+`data:` or `javascript:` base falls back to the page and later bases are
+ignored. An opaque file identifier still allows absolute URLs.
+
+`url` is an absolute HTTP(S) URL without its fragment. Omit unresolvable
+targets, credentials, other schemes and the page itself after fragment
+removal. Preserve repeated occurrences. Count each remaining URL exceeding
+`--url-bytes` after serialization in `links_too_long` and omit it.
+`nofollow` is true for any whole `nofollow`, `ugc` or `sponsored` token in
+`rel`, ignoring ASCII case and splitting on ASCII whitespace. Destinations
+are neither fetched nor checked for reachability or safety.
+
+### String encoding
 
 Strings escape quotes and backslashes, use short JSON escapes for backspace,
 tab, LF, form feed and CR, and lowercase four-digit Unicode escapes for
@@ -87,8 +119,14 @@ No settings come from configuration files or environment variables.
 | `--passage-bytes` | 240 | UTF-8 length, at least 4, from the fetch example |
 | `--depth` | 128 | HTML element nesting including implicit elements, from the fetch example |
 | `--tag-bytes` | 16384 | One decoded tag or comment. The spec's 15-page check found two failures at 4096 and none at 16384. |
+| `--links` | 10000 | Text-bearing anchors with href, before filtering, including duplicates. |
 
-Depth and tag limits must be valid even for text, where they do not apply.
+The default accommodates the largest of the 2,500, 5,000 and 10,000-entry
+synthetic indexes in `tests/links.rs`. Entry 10,001 fails the page (exit 3).
+Repeated long bases can expand the output considerably. With both defaults,
+destination strings alone can total 81,920,000 bytes.
+
+Depth, tag and link limits must be valid even for text, where they do not apply.
 The following options apply only to `fetch`.
 
 | Option | Default | Meaning and source |

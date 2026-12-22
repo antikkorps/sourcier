@@ -4,6 +4,10 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- Report HTML links and their text offsets on `Document`. Add `Limits.links`
+  and `--links`. The CLI now writes [sourcier-v2](docs/OUTPUT.md), with
+  link records after the passages and an overlong URL count.
+
 - Add the optional `cli` feature with `sourcier extract` and `sourcier fetch`
   and the reconstructible [sourcier-v1 JSON Lines format](docs/OUTPUT.md).
 
