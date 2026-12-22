@@ -10,3 +10,5 @@ keywords = ["search", "web", "sources"]
 categories = ["web-programming"]
 
 [dependencies]
+html5ever = "0.39"
+sha2 = "0.11"
