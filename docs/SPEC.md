@@ -56,34 +56,59 @@ No network. The caller hands over a page it already has.
 A document (URL, title, extracted text, `retrieved_at`, `page_sha256`) and its
 passages, in the order of the page.
 
+### Input, more precisely
+
+- Sizes are counted in bytes. The caller gives three limits: the page, the
+  URL and a passage. A limit of zero, or a passage limit under 4 bytes (the
+  longest character), is an error.
+- The URL is an opaque, non-empty string at this stage: it is carried, not
+  parsed.
+- The time is a number of seconds since the Unix epoch, UTC.
+
 ### Behaviour to pin down with tests
 
-1. **Text extraction.** The extracted text holds what a reader sees: the text
-   of the body, without tags. `script`, `style`, `noscript`, `template` and
-   comments give no text. Character references (`&amp;`, `&#233;`) are
-   decoded. Runs of whitespace collapse to one space inside a block; blocks
-   are separated by one newline.
+1. **Text extraction.** The extracted text holds the text of the body in
+   document order, without tags; no style sheet or layout is taken into
+   account. `head`, `script`, `style`, `noscript`, `template` and comments
+   give no text. Character references (`&amp;`, `&#233;`) are decoded. Runs
+   of whitespace collapse to one space inside a block, and `<br>` counts as
+   whitespace; blocks are separated by one newline.
 2. **Title.** The content of `<title>`, trimmed, whitespace collapsed; empty
    if missing.
 3. **Passages.** One passage per block of text (paragraph, heading, list
-   item, table cell, block quote). A block with no text gives no passage. A
-   block longer than a limit given by the caller is split at sentence ends
-   where possible, otherwise at a space, never inside a word, and never inside
-   a character.
+   item, table cell, block quote). Text of the body that sits in no block
+   forms a block of its own. A block inside a block gives its text once: the
+   outer block's own text is split around it. A block with no text gives no
+   passage. A block longer than the passage limit is split at a sentence end
+   where possible (`.`, `?` or `!` followed by whitespace or by the end of
+   the block), otherwise at a space. A single word longer than the limit is
+   split inside the word, at a character boundary: this is the only case
+   where a word is cut. No passage is ever longer than the limit, and no
+   character is ever cut.
 4. **Offsets.** For every passage, `extracted_text[start..end] == text`.
 5. **Fingerprint.** `page_sha256` is computed on the bytes received, before
    any decoding. Two pages that differ by one byte have different
    fingerprints; the same bytes always give the same one.
-6. **Encoding.** UTF-8 is read as such. Another encoding declared in the page
-   is an explicit error at this stage (decoding it is a later stage); invalid
+6. **Encoding.** UTF-8 is read as such; a UTF-8 byte order mark is accepted
+   and is not part of the extracted text. An encoding other than UTF-8
+   declared in the page, by either form of `meta` (`charset`, or
+   `http-equiv="Content-Type"`), or by a UTF-16 byte order mark, is an
+   explicit error at this stage (decoding it is a later stage). Invalid
    UTF-8 is an error, not a silent replacement.
-7. **Limits.** A page over the size limit is an error. A page that is not
-   HTML at all (empty, binary) gives an error or no passage, as the tests
-   decide and document.
+7. **Limits.** A page or a URL over its limit is an error. An empty page, or
+   one holding a NUL byte, is an error. Valid UTF-8 with no tag at all is
+   read as body text.
 8. **Malformed HTML.** Unclosed tags and stray closing tags do not make the
    library fail: what a browser would show as text is still extracted.
 9. **Determinism.** Running twice on the same input gives equal output; a
    test compares the serialised forms.
+
+Not looked at in this stage: the `hidden` attribute and anything a style
+sheet would hide.
+
+A behaviour that an earlier one already satisfies (4, 8 and 9 may be) gets
+its test all the same; since that test cannot fail first, it is checked by
+breaking the code on purpose and restoring it, and the pull request says so.
 
 Test pages are small HTML files under `tests/pages/`, written by hand for the
 test. No page copied from a real site.
