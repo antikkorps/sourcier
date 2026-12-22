@@ -507,8 +507,8 @@ page that declares nothing and is not valid UTF-8 is an error, as today.
    of stage 1 holds on the decoded text; a UTF-8 page gives the same
    document as before, byte for byte, apart from the new field below.
 5. **What is reported.** The document says which encoding was used, by its
-   name in the standard, and what decided it (mark, header, `meta` or
-   default).
+   name in the standard, and what decided it (mark, header, `meta`, XML
+   declaration or default).
 6. **Bounded.** The page limit counts the bytes received. Decoding can
    grow them up to three times, which the documentation of the limit says, and the tag, passage and depth
    limits apply to the decoded text. The time stays in proportion to the
