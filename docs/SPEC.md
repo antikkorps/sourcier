@@ -555,11 +555,105 @@ U+2029) and characters outside the basic plane, each read back by a JSON
 parser; a closed output pipe; a file that does not exist or cannot be
 read; options given twice or with no value.
 
+## Stage 4 — finding pages
+
+Sourcier reads a page it is given. This stage lets it find pages: first
+around pages it already has, by following their links, then by keeping what
+it read in an index that answers a query. One interface, "find", stands
+above the ways of finding; the open web beyond what was explored is a later
+way behind the same interface, and how it is reached is not decided.
+
+Sourcier gives the means. Which link is worth following for a question, and
+when to stop looking, is the caller's judgement: no part of this stage
+ranks by a learned model or decides what is relevant to a question beyond
+matching its words.
+
+### Stage 4a — the links of a page (after the command line)
+
+1. **What a link is.** An `a` element with an `href`, in the body, that
+   gives text. Its address is resolved against the page's URL, or against
+   the page's `base` element if it has one, by the same parser as stage 2a.
+   `area`, `link`, forms, scripts and redirections written in the page are
+   not links.
+2. **What is reported.** For each link, in the order of the page: the
+   resolved URL without its fragment, the text of the link as it sits in
+   the extracted text with its offsets (so that a caller sees the words
+   around it), and whether the page asks not to follow it (`rel` holding
+   `nofollow`, `ugc` or `sponsored`).
+3. **What is left out.** A link whose address does not parse, has another
+   scheme than `http` or `https`, or points to the page itself (the same
+   URL once the fragment is removed). The same address twice is reported
+   twice: each has its own text.
+4. **Bounded.** A limit on the number of links of a page; over it is an
+   error, like every limit. An address longer than the URL limit is left
+   out and counted.
+5. **No judgement.** Nothing is fetched and no address is checked against
+   the rules of stage 2a here: that happens when, and if, the link is
+   followed.
+
+The command line prints the links as lines of their own
+(`"type":"link"`), which makes a new schema name.
+
+### Stage 4b — exploring from a page (after 4a)
+
+Given starting URLs, read them and the pages their links lead to, within
+limits, and hand each document to the caller as it is read.
+
+1. **Every page goes through every rule.** Each fetch is stage 2's, whole:
+   address check, `robots.txt`, redirections, limits. Exploring adds no way
+   around any of them.
+2. **Scope.** The caller says where exploring may go: the hosts of the
+   starting URLs only (the default), a list of hosts, or anywhere. And how
+   far: a number of links away from a starting URL, a number of pages in
+   all, a number of pages per host, and a budget of time for the whole
+   exploration. Reaching a limit ends the exploration normally; the result
+   says which limit ended it and how many links were left unread.
+3. **Order.** Breadth first: the starting URLs in the order given, then
+   their links in the order of the page, and so on. With the same fake
+   transport the same exploration reads the same pages in the same order.
+   A caller may instead drive it step by step: ask for the links of what
+   was read, and say which to read next.
+4. **Each page once.** A URL is read once per exploration, compared after
+   the parser's normalisation and without its fragment. Two URLs that give
+   the same bytes (`page_sha256`) are reported as the same page, once.
+5. **Polite.** No two requests to the same host closer than a delay, by
+   default one second, and never several at once to one host. A
+   `Crawl-delay` in the site's `robots.txt` group, if longer, replaces the
+   default, up to a ceiling the caller sets; over the ceiling, the host is
+   left alone. A status 429 or 503 ends the exploration of that host: no
+   retry. Links marked not to be followed are not followed unless the
+   caller says so. Waiting is done through the transport, so that tests
+   replace it and take no real time.
+6. **Failures stay local.** A page that fails (refused by a rule, an
+   error of the network, not HTML or text) is reported with its reason and
+   the exploration goes on. Only an invalid limit or a spent budget ends
+   it.
+7. **Bounded in memory.** What is kept grows with the number of pages
+   allowed, not with what the pages hold: a page handed to the caller is
+   not kept.
+
+Done when each behaviour has its tests, written first, against a fake
+transport holding a small site of pages written by hand, and the report
+under "Attack your own work" covers at least: a site whose pages link to
+each other in a loop, a page with ten thousand links, a calendar that
+makes endless new URLs, links that differ only by fragment, case of the
+host or a trailing dot, a redirection out of the allowed hosts, a
+`Crawl-delay` of a year, and a host that answers 429 on its second page.
+
+### Stage 4c — an index of what was read (after 4b; to be detailed)
+
+The passages of the pages read are kept in an index on disk; a query of
+words returns the passages that hold them, ranked by a formula written in
+this document, the same for every query, with no learned model. How the
+index is stored, and with which dependency if any, is to be decided before
+this stage is written in full.
+
 ## Later stages (not to be started)
 
+- **The open web**, behind the same "find" interface. How it is reached is
+  not decided.
 - **Other formats** (PDF first). Their dependencies are the maintainer's
   decision.
-- **Stage 4 — finding pages for a query.** Its scope is not decided.
 
 ## Out of scope
 
