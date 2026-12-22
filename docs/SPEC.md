@@ -45,7 +45,7 @@ reports what a page says and where; judging is the caller's work.
   page, whatever its shape: a page written to be slow to read (nested
   thousands deep, for instance) is refused early rather than read slowly.
 
-## Stage 1 — from a page's bytes to passages (current)
+## Stage 1 — from a page's bytes to passages (done)
 
 No network. The caller hands over a page it already has.
 
@@ -152,13 +152,108 @@ Each numbered behaviour has at least one test that failed before its code
 was written; `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`
 and `cargo test` pass; the public items are documented.
 
+## Stage 2a — the rules of fetching, without the network (current)
+
+Fetching a page a stranger chose is the dangerous part of the tool: the
+address may point inside the network of whoever runs it, the answer may be
+huge, or redirect for ever. Stage 2a builds every rule that decides whether
+and how a page may be fetched, against a **transport** that tests replace by
+a fake. No socket is opened at this stage; the real transport is stage 2b.
+
+### The transport
+
+A trait with two operations, and nothing else:
+
+- **resolve** a host name to its addresses;
+- **get**: one request to one address already checked, for a host and a
+  path, with the headers given; it returns a status, the response headers
+  and at most a given number of bytes of body, and says whether the body was
+  cut.
+
+Everything else (which URL is acceptable, which address, whether to follow a
+redirection, what `robots.txt` allows, which response is accepted) is
+Sourcier's code, above the trait, and is what this stage tests. The
+connection is made to the address that was checked, never to the name
+resolved a second time.
+
+### Input
+
+A URL, the time, the limits (stage 1's, plus: the number of redirections,
+the size of a `robots.txt`, the ports allowed, by default 80 and 443), and a
+transport.
+
+### Output
+
+The bytes of the page, the URL they were finally read at, the chain of URLs
+gone through, and the time: what stage 1 takes. A second function chains the
+two stages and returns stage 1's document.
+
+### Behaviour to pin down with tests
+
+1. **The URL.** Only `http` and `https`. A host is required. A URL carrying
+   a user name or a password is refused. A port outside the allowed list is
+   refused. The URL is parsed once, by a parser that follows the browsers'
+   rules, and every decision is taken on the parsed form: `http://2130706433/`,
+   `http://0x7f.1/` and `http://127.1/` are all the loopback address.
+2. **The address.** Every address the host resolves to must be a public one.
+   Refused: loopback, private, link-local, carrier-grade NAT, unique local,
+   unspecified, broadcast, multicast, documentation and reserved ranges, in
+   IPv4 and IPv6, and an IPv6 address that carries one of them (IPv4-mapped,
+   NAT64, 6to4). If **any** address of the host is refused, the fetch is
+   refused: a name answering one public and one private address is an attack.
+   A host that resolves to nothing is an error of its own.
+3. **Redirections.** Followed by Sourcier, never by the transport, up to the
+   limit. Each hop goes through rules 1, 2 and 5 again, as if it were the
+   first. A redirection from `https` to `http` is refused. A loop is refused
+   by the limit. A relative `Location` is resolved against the current URL;
+   a missing or unparsable one is an error.
+4. **The request.** `GET` only. Headers: a `User-Agent` naming the tool, its
+   version and the repository's address; `Accept: text/html`;
+   `Accept-Encoding: identity`, so that no compressed body has to be
+   inflated. No cookie, no credential, no referrer, and nothing kept from
+   one fetch to the next.
+5. **`robots.txt`.** Before a page is requested, the `robots.txt` of its
+   origin is fetched under the same rules (its own size limit; what is over
+   the limit is ignored, not an error) and obeyed as RFC 9309 says: the
+   group for `sourcier` if there is one, else the group for `*`; the longest
+   matching rule wins, and `Allow` wins a tie; `*` and `$` in paths. A
+   status 4xx means there are no rules. A status 5xx, an unreachable host or
+   a refused redirection means everything is disallowed. A page disallowed
+   is an error that says so; it is not fetched.
+6. **The response.** Only status 200 is a page. The `Content-Type` must be
+   `text/html` or `application/xhtml+xml`; a `charset` other than UTF-8
+   there is stage 1's `UnsupportedEncoding`. A body cut by the transport at
+   the page limit is `PageTooLarge`: nothing is extracted from a part of a
+   page.
+7. **Errors.** Each refusal has its own error, which says which rule
+   refused and on which URL of the chain.
+8. **Determinism.** With the same fake transport, the same call gives the
+   same result and makes the same requests in the same order; a test
+   compares the list of requests made.
+
+### Shape of the code
+
+The fake transport lives in the tests and records every call. A URL parser
+that follows the browsers' rules is needed: propose it, with its licence and
+its dependency graph checked against `deny.toml`, before adding it. Nothing
+else should be needed; say so if you think otherwise. The classification of
+addresses is a table in one place, with the range each line refuses named
+beside it.
+
+### Done when
+
+Each numbered behaviour has its tests, written first; the pull request's
+report under "Attack your own work" covers at least: every textual form of
+a local address you could think of, a host with mixed addresses, redirection
+chains (loop, downgrade, towards a private address, towards a refused port),
+and `robots.txt` files that are huge, empty, not UTF-8, or written with
+`CRLF`, a byte order mark, or rules in an unusual order.
+
 ## Later stages (not to be started)
 
-- **Stage 2 — fetching a page.** Only `http` and `https`; no address inside a
-  private or local network; a size limit and a timeout; a plain user agent
-  that names the tool; the site's `robots.txt` is respected; no cookies, no
-  login, no way around a paywall. The fetcher sits behind a trait so that
-  tests use a fake one.
+- **Stage 2b — the real transport.** An HTTP client behind the trait, with a
+  deadline for the whole fetch, TLS, and the connection pinned to the checked
+  address. Its dependencies and their licences are the maintainer's decision.
 - **Stage 3 — other encodings and formats** (declared encodings, plain text,
   PDF).
 - **Stage 4 — finding pages for a query.** Its scope is not decided.
