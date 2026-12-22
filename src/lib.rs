@@ -1,4 +1,5 @@
 //! Extract passages from caller-supplied HTML.
+mod passages;
 mod text;
 mod tree;
 use html5ever::{parse_document, tendril::TendrilSink};
@@ -51,16 +52,18 @@ pub fn extract(
     html: &[u8],
     url: &str,
     retrieved_at: i64,
-    _limits: Limits,
+    limits: Limits,
 ) -> Result<Document, ExtractError> {
     let nodes = parse_document(tree::Tree::new(), Default::default())
         .one(String::from_utf8_lossy(html).as_ref());
+    let extracted_text = text::body(&nodes);
+    let passages = passages::split(&extracted_text, limits.passage.max(4));
     Ok(Document {
         url: url.into(),
         retrieved_at,
         title: text::title(&nodes),
-        extracted_text: text::body(&nodes),
+        extracted_text,
         page_sha256: String::new(),
-        passages: Vec::new(),
+        passages,
     })
 }
