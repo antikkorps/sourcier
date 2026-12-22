@@ -80,15 +80,12 @@ const LIMITS: Limits = Limits {
 #[test]
 fn encoding() {
     for bytes in [
-        include_bytes!("pages/charset.html").as_slice(),
-        include_bytes!("pages/template.html"),
-        include_bytes!("pages/http.html"),
-        include_bytes!("pages/le.html"),
+        include_bytes!("pages/le.html").as_slice(),
         include_bytes!("pages/be.html"),
     ] {
         assert_eq!(
             extract(bytes, "source", 0, LIMITS).unwrap_err(),
-            ExtractError::UnsupportedEncoding
+            ExtractError::InvalidByteSequence
         );
     }
     assert_eq!(
@@ -142,6 +139,8 @@ fn field(out: &mut Vec<u8>, text: &str) {
 }
 fn encode(doc: Document) -> Vec<u8> {
     let mut out = doc.retrieved_at.to_le_bytes().to_vec();
+    field(&mut out, doc.encoding.name);
+    field(&mut out, &format!("{:?}", doc.encoding.source));
     for value in [doc.url, doc.title, doc.extracted_text, doc.page_sha256] {
         field(&mut out, &value);
     }

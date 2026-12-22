@@ -83,12 +83,11 @@ fn feed(
     Ok(if complete { 0 } else { count })
 }
 
-pub fn parse(mut bytes: &[u8], limits: Limits) -> Result<Vec<Node>, ExtractError> {
-    if bytes.starts_with(&[255, 254]) || bytes.starts_with(&[254, 255]) {
-        return Err(ExtractError::UnsupportedEncoding);
-    }
-    // The tokenizer's BOM option applies on each feed. Only strip at byte zero.
-    bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+pub fn parse(
+    bytes: &[u8],
+    limits: Limits,
+    codec: &'static encoding_rs::Encoding,
+) -> Result<Vec<Node>, ExtractError> {
     let monitor = Monitor {
         builder: TreeBuilder::new(Tree::new(limits.depth), Default::default()),
         text: Cell::new(false),
@@ -103,11 +102,14 @@ pub fn parse(mut bytes: &[u8], limits: Limits) -> Result<Vec<Node>, ExtractError
     );
     let queue = BufferQueue::default();
     let mut pending = 0;
-    while !bytes.is_empty() {
-        let part = piece(bytes, pending)?;
-        pending = feed(&parser, &queue, part, pending, limits.tag)?;
-        bytes = &bytes[part.len()..];
-    }
+    crate::encoding::decode(bytes, codec, |mut bytes| {
+        while !bytes.is_empty() {
+            let part = piece(bytes, pending)?;
+            pending = feed(&parser, &queue, part, pending, limits.tag)?;
+            bytes = &bytes[part.len()..];
+        }
+        Ok(())
+    })?;
     parser.end();
     parser.sink.builder.sink.finish()
 }
