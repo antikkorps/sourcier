@@ -61,6 +61,9 @@ pub struct Response {
     pub cut: bool,
 }
 /// Stateless I/O boundary. Enforce caps while reading.
+/// Build the Host header from [Request::host], which excludes the port.
+/// Append the port from [Request::address] unless it is the scheme default
+/// (443 for HTTPS, 80 for HTTP).
 pub trait Transport {
     /// Failure returned by the adapter.
     type Error: std::error::Error;
@@ -90,11 +93,7 @@ pub struct FetchError<E> {
     pub reason: Refusal<E>,
 }
 impl<E: std::error::Error> std::error::Error for FetchError<E> {}
-impl<E: std::fmt::Debug> std::fmt::Display for FetchError<E> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}: {:?}", self.url, self.reason)
-    }
-}
+mod display;
 /// Distinct causes of a failed fetch.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Refusal<E> {

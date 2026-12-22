@@ -145,6 +145,6 @@ fn nested_refusal() {
     let err = fetch(URL, 1, &limits(), &mut f).unwrap_err();
     assert_eq!(
         err.to_string(),
-        "https://a.test/p: robots.txt denied access because https://a.test/robots.txt returned HTTP status 503"
+        "https://a.test/p was blocked by robots.txt because https://a.test/robots.txt returned HTTP status 503"
     );
 }
