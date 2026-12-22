@@ -44,15 +44,26 @@ impl From<FetchError<NetError>> for Failure {
     fn from(mut e: FetchError<NetError>) -> Self {
         // Keep untrusted URLs, including query strings, out of diagnostics.
         let code = classify(&e.reason);
-        let mut hop = &mut e;
-        loop {
-            hop.url = "The request".into();
-            let Refusal::Robots(next) = &mut hop.reason else {
-                break;
-            };
-            hop = next;
+        let mut context = "";
+        while let Refusal::Robots(inner) = e.reason {
+            context = " while fetching robots.txt";
+            e = *inner;
         }
-        Self(code, e.to_string())
+        let mut message = match &e.reason {
+            Refusal::Resolve(err) | Refusal::Get(err) => {
+                let mut text = err.to_string();
+                if let Some(initial) = text.get_mut(..1) {
+                    initial.make_ascii_lowercase();
+                }
+                text.trim_end_matches('.').to_owned()
+            }
+            _ => {
+                e.url = "the request".into();
+                e.to_string()
+            }
+        };
+        message.push_str(context);
+        Self(code, message)
     }
 }
 
@@ -123,12 +134,7 @@ fn remote(
 }
 
 fn run() -> Result<(), Failure> {
-    let args = args::parse(std::env::args_os().skip(1)).ok_or_else(|| {
-        Failure(
-            2,
-            "expected fetch URL or extract FILE --url URL --time SECONDS with valid options".into(),
-        )
-    })?;
+    let args = args::parse(std::env::args_os().skip(1)).map_err(|msg| Failure(2, msg))?;
     let (doc, chain) = document(args, NetTransport::new)?;
     let mut out = io::BufWriter::new(io::stdout().lock());
     output::emit(&mut out, &doc, &chain).map_err(|e| {

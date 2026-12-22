@@ -136,3 +136,11 @@ fn unicode_and_controls_in_passages() {
     cmd.args(["--kind", "text"]);
     assert_eq!(rebuild(cmd), fs::read_to_string(path).unwrap());
 }
+
+#[path = "cli/usage.rs"]
+mod usage;
+
+#[test]
+fn separator_requires_a_final_operand() {
+    failure(extract(FILE, "u").arg("--").output().unwrap(), 2);
+}

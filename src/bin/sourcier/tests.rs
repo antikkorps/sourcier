@@ -161,7 +161,7 @@ fn invalid_options() {
         "fetch u --time --depth 1",
     ] {
         assert!(
-            super::args::parse(input.split_whitespace().map(Into::into)).is_none(),
+            super::args::parse(input.split_whitespace().map(Into::into)).is_err(),
             "{input}"
         );
     }
@@ -212,4 +212,21 @@ fn sources() {
                 .contains(&format!(r#""encoding_source":"{name}""#))
         );
     }
+}
+
+#[test]
+fn robots_tls_message() {
+    let mut f = Fake(vec![], Some(NetError::Tls));
+    let a = super::args::parse(
+        ["fetch", "https://example.org/a"]
+            .map(Into::into)
+            .into_iter(),
+    )
+    .unwrap();
+    let failure = super::document(a, |_| &mut f).unwrap_err();
+    assert_eq!(failure.0, 4);
+    assert_eq!(
+        failure.1,
+        "the TLS handshake failed while fetching robots.txt"
+    );
 }

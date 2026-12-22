@@ -120,5 +120,6 @@ Robots failures use the underlying cause. An unsendable request and
 oversized response headers count as 3 even when detected by the transport.
 All page processing finishes before output starts. Earlier failures leave
 stdout empty. A write failure can leave a prefix already delivered.
-Errors print one sentence on stderr except for a closed pipe, which exits
+Usage errors name the offending option and give the permitted range for
+invalid numeric values. Errors print one sentence on stderr except for a closed pipe, which exits
 silently with code 1.
