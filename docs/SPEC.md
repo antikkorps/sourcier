@@ -610,7 +610,7 @@ Done when each behaviour has its tests, written first, and the report under
 no blank line at all, one of only blank lines, Windows and old Mac line
 ends, and a 3 MiB single line.
 
-## The command line (current)
+## The command line (done)
 
 Until now Sourcier is a library. A program gives its passages to callers
 written in any language: this is how another tool takes them in.
@@ -680,31 +680,40 @@ when to stop looking, is the caller's judgement: no part of this stage
 ranks by a learned model or decides what is relevant to a question beyond
 matching its words.
 
-### Stage 4a — the links of a page (after the command line)
+### Stage 4a — the links of a page (current)
 
 1. **What a link is.** An `a` element with an `href`, in the body, that
    gives text. Its address is resolved against the page's URL, or against
-   the page's `base` element if it has one, by the same parser as stage 2a.
+   the page's `base` element if it has one (the first with an `href` in
+   tree order, as the HTML standard says, for every link of the page), by
+   the same parser as stage 2a. An anchor that gives no text, an image
+   alone included, is no link: nothing is made up to stand for its text.
    `area`, `link`, forms, scripts and redirections written in the page are
    not links.
 2. **What is reported.** For each link, in the order of the page: the
    resolved URL without its fragment, the text of the link as it sits in
-   the extracted text with its offsets (so that a caller sees the words
-   around it), and whether the page asks not to follow it (`rel` holding
+   the extracted text with its offsets (one range from its first to its
+   last character that is not whitespace, across blocks if need be, so
+   that a caller sees the words around it), and whether the page asks not to follow it (`rel` holding
    `nofollow`, `ugc` or `sponsored`).
 3. **What is left out.** A link whose address does not parse, has another
-   scheme than `http` or `https`, or points to the page itself (the same
+   scheme than `http` or `https`, carries a user name or a password, or points to the page itself (the same
    URL once the fragment is removed). The same address twice is reported
    twice: each has its own text.
-4. **Bounded.** A limit on the number of links of a page; over it is an
-   error, like every limit. An address longer than the URL limit is left
+4. **Bounded.** A limit on the number of links of a page, counted before
+   anything is left out; over it is an error, like every limit. And the
+   addresses reported, put together, may not be longer than the page
+   limit: a long `base` under thousands of short links would otherwise
+   make a small page cost the product of the two. An address longer than the URL limit is left
    out and counted.
 5. **No judgement.** Nothing is fetched and no address is checked against
    the rules of stage 2a here: that happens when, and if, the link is
    followed.
 
 The command line prints the links as lines of their own
-(`"type":"link"`), which makes a new schema name.
+(`"type":"link"`), after the passages, and the count of addresses left out
+for their length on the document line: a new schema name, `sourcier-v2`, on
+every line. A plain text has no links.
 
 ### Stage 4b — exploring from a page (after 4a)
 
