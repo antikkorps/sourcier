@@ -8,6 +8,7 @@ fn errors_explain_the_failure() {
         &UrlTooLong,
         &PageTooLarge,
         &TooDeep,
+        &TagTooLong,
         &InvalidPage,
         &UnsupportedEncoding,
         &InvalidUtf8,

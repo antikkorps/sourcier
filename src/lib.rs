@@ -2,6 +2,7 @@
 mod input;
 mod passages;
 mod text;
+mod tokens;
 mod tree;
 
 use sha2::{Digest, Sha256};
@@ -17,6 +18,8 @@ pub struct Limits {
     pub passage: usize,
     /// Maximum element depth, counting the HTML root as one and including implicit elements.
     pub depth: usize,
+    /// Maximum bytes in one tag or comment, including delimiters.
+    pub tag: usize,
 }
 
 /// Shared source metadata and passages in reading order.
@@ -60,6 +63,8 @@ pub enum ExtractError {
     PageTooLarge,
     /// Element nesting exceeds the depth limit.
     TooDeep,
+    /// A tag or comment exceeds its byte limit.
+    TagTooLong,
     /// Empty input or embedded NUL.
     InvalidPage,
     /// The page declares a different character set.
@@ -76,7 +81,7 @@ pub fn extract(
     limits: Limits,
 ) -> Result<Document, ExtractError> {
     input::validate(html, url, limits)?;
-    let nodes = input::parse(html, limits.depth)?;
+    let nodes = tokens::parse(html, limits)?;
     let mut page_sha256 = String::with_capacity(64);
     for byte in Sha256::digest(html) {
         use std::fmt::Write;
@@ -106,6 +111,7 @@ impl std::fmt::Display for ExtractError {
             Self::UrlTooLong => "URL exceeds the byte limit",
             Self::PageTooLarge => "page exceeds the byte limit",
             Self::TooDeep => "element nesting exceeds the depth limit",
+            Self::TagTooLong => "tag or comment exceeds the byte limit",
             Self::InvalidPage => "empty page or embedded NUL",
             Self::UnsupportedEncoding => "page declares an encoding other than UTF-8",
             Self::InvalidUtf8 => "invalid UTF-8 byte sequence",

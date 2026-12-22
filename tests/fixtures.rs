@@ -5,7 +5,7 @@ fn expected_error(name: &str) -> Option<ExtractError> {
     use ExtractError::*;
     match name {
         "empty.html" | "nul.html" => Some(InvalidPage),
-        "invalid.html" | "deep-tail.html" => Some(InvalidUtf8),
+        "attribute-tail.html" | "invalid.html" | "deep-tail.html" => Some(InvalidUtf8),
         "charset.html" | "http.html" | "be.html" | "le.html" | "template.html" => {
             Some(UnsupportedEncoding)
         }
@@ -46,6 +46,7 @@ fn every_fixture_obeys_byte_bounds() {
                 url: 6,
                 passage,
                 depth: 64,
+                tag: 1024,
             };
             let result = extract(&bytes, "source", 0, limits);
             match expected_error(name) {
