@@ -41,3 +41,30 @@ fn cap() {
     assert!(s.log.iter().any(|(p, _)| p == "a.test/x1"));
     assert!(!s.log.iter().any(|(p, _)| p == "a.test/y"));
 }
+#[test]
+fn cycles_and_gzip() {
+    for xml in [
+        "<sitemapindex><sitemap><loc>https://a.test/m.xml</loc></sitemap></sitemapindex>",
+        "<urlset/>",
+    ] {
+        let (_, r) = run(xml);
+        assert_eq!((r.maps, r.maps_skipped), (1, 1));
+    }
+    let mut s = site();
+    s.add(ROB, 200, "Sitemap: https://a.test/m.xml");
+    s.add("a.test/m.xml", 200, "<urlset/>");
+    let mut o = opts();
+    o.sitemaps = Some(SitemapLimits {
+        files: 2,
+        bytes: 1024,
+        entries: 1,
+    });
+    let file = s.routes.get_mut("a.test/m.xml").unwrap();
+    file.headers
+        .push(("Content-Encoding".into(), b"gzip".to_vec()));
+    assert_eq!(s.run(o.clone()).maps_skipped, 1);
+    let file = s.routes.get_mut("a.test/m.xml").unwrap();
+    file.headers.pop();
+    file.cut = true;
+    assert_eq!(s.run(o).maps_skipped, 1);
+}

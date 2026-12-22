@@ -249,4 +249,5 @@ fn maps() {
         ]
     );
 }
+mod limits;
 mod sitemap;
