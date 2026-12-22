@@ -8,33 +8,8 @@ pub(super) fn fail<E>(url: &str, reason: Refusal<E>) -> FetchError<E> {
         reason,
     }
 }
-pub(super) fn parse<E>(raw: &str, base: Option<&Url>, max: usize) -> Result<Url, FetchError<E>> {
-    let context = base.map_or("<input>", Url::as_str);
-    if raw.len() > max {
-        return Err(fail(context, Extract(ExtractError::UrlTooLong)));
-    }
-    let mut u = Url::options().base_url(base).parse(raw).map_err(|_| {
-        fail(
-            context,
-            if base.is_some() {
-                InvalidLocation
-            } else {
-                InvalidUrl
-            },
-        )
-    })?;
-    if !u.username().is_empty() || u.password().is_some() {
-        return Err(fail(context, Credentials));
-    }
-    if u.as_str().len() > max {
-        return Err(fail(context, Extract(ExtractError::UrlTooLong)));
-    }
-    u.set_fragment(None);
-    if base.is_some_and(|b| b.scheme() == "https") && u.scheme() == "http" {
-        return Err(fail(u.as_str(), Downgrade));
-    }
-    Ok(u)
-}
+pub(super) use super::target::parse;
+use super::target::redirect;
 /// Fetch using a caller-supplied transport. Each call owns its address pins.
 pub fn fetch<T: Transport>(
     url: &str,
@@ -155,25 +130,7 @@ impl<'a, T: Transport> Session<'a, T> {
     ) -> Result<(Url, Response), FetchError<T::Error>> {
         let mut left = if chain.is_some() { self.l.redirects } else { 5 };
         loop {
-            self.gate
-                .visit(self.f, &u, chain.is_some())
-                .map_err(|e| fail(u.as_str(), e))?;
-            let address = self.pin(&u).map_err(|e| fail(u.as_str(), e))?;
-            let limit = if let Some(c) = &mut chain {
-                c.push(u.to_string());
-                self.permit(&u).map_err(|e| fail(u.as_str(), e))?;
-                self.map.unwrap_or(self.l.extract.page)
-            } else {
-                self.l.robots
-            };
-            let mut req = request(&u, address, limit, self.l.headers);
-            if chain.is_some() && self.map.is_some() {
-                req.headers[1].1 = "application/xml, text/xml";
-            }
-            let r = self
-                .gate
-                .send(self.f, req)
-                .map_err(|e| fail(u.as_str(), e))?;
+            let r = self.hop(&u, chain.as_deref_mut())?;
             let location =
                 headers::validate(&r, self.l.headers).map_err(|e| fail(u.as_str(), e))?;
             if !matches!(r.status, 301 | 302 | 303 | 307 | 308) {
@@ -181,6 +138,28 @@ impl<'a, T: Transport> Session<'a, T> {
             }
             u = redirect(&u, location, &mut left, self.l.extract.url)?;
         }
+    }
+    fn hop(
+        &mut self,
+        u: &Url,
+        mut chain: Option<&mut Vec<String>>,
+    ) -> Result<Response, FetchError<T::Error>> {
+        self.gate
+            .visit(self.f, u, chain.is_some())
+            .map_err(|e| fail(u.as_str(), e))?;
+        let address = self.pin(u).map_err(|e| fail(u.as_str(), e))?;
+        let limit = if let Some(c) = chain.as_mut() {
+            c.push(u.to_string());
+            self.permit(u).map_err(|e| fail(u.as_str(), e))?;
+            self.map.unwrap_or(self.l.extract.page)
+        } else {
+            self.l.robots
+        };
+        let mut req = request(u, address, limit, self.l.headers);
+        if chain.is_some() && self.map.is_some() {
+            req.headers[1].1 = "application/xml, text/xml";
+        }
+        self.gate.send(self.f, req).map_err(|e| fail(u.as_str(), e))
     }
     fn permit(&mut self, u: &Url) -> Result<(), Refusal<T::Error>> {
         // A redirected file governs the requesting origin, not its final URL.
@@ -233,20 +212,4 @@ fn request(u: &Url, address: SocketAddr, limit: usize, header_limit: usize) -> R
             ("Accept-Encoding", "identity"),
         ],
     }
-}
-
-fn redirect<E>(
-    u: &Url,
-    location: Option<&str>,
-    left: &mut usize,
-    max: usize,
-) -> Result<Url, FetchError<E>> {
-    *left = left
-        .checked_sub(1)
-        .ok_or_else(|| fail(u.as_str(), RedirectLimit))?;
-    let raw = location.ok_or_else(|| fail(u.as_str(), MissingLocation))?;
-    if raw.is_empty() {
-        return Err(fail(u.as_str(), InvalidLocation));
-    }
-    parse(raw, Some(u), max)
 }

@@ -68,6 +68,9 @@ impl<T: ExploreTransport> Explorer<'_, T> {
         if !self.admit(&h, depth) {
             return;
         }
+        self.insert(k, h, url, depth, raw.len() > self.o.fetch.extract.url);
+    }
+    fn insert(&mut self, k: String, h: String, url: String, depth: usize, overlong: bool) {
         let q = &mut self.queue;
         let id = q.next;
         q.next += 1;
@@ -81,7 +84,7 @@ impl<T: ExploreTransport> Explorer<'_, T> {
                 depth,
                 key: k,
                 host: h,
-                overlong: raw.len() > self.o.fetch.extract.url,
+                overlong,
             },
         );
     }

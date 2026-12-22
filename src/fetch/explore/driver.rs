@@ -85,14 +85,7 @@ impl<'a, T: ExploreTransport> Explorer<'a, T> {
         self.s.chain.clear();
         self.s.report.attempts += 1;
         self.t.begin_page(self.s.deadline);
-        let result = if c.overlong {
-            Err(policy::fail(
-                "<input>",
-                Refusal::Extract(ExtractError::UrlTooLong),
-            ))
-        } else {
-            self.read(&c.url)
-        };
+        let result = self.read(&c);
         self.prune();
         if self.expired() {
             return None;
@@ -108,7 +101,14 @@ impl<'a, T: ExploreTransport> Explorer<'a, T> {
         self.prune();
         Some(event)
     }
-    fn read(&mut self, raw: &str) -> Result<Document, FetchError<T::Error>> {
+    fn read(&mut self, c: &Candidate) -> Result<Document, FetchError<T::Error>> {
+        if c.overlong {
+            return Err(policy::fail(
+                "<input>",
+                Refusal::Extract(ExtractError::UrlTooLong),
+            ));
+        }
+        let raw = &c.url;
         let l = &self.o.fetch;
         let u = policy::parse(raw, None, l.extract.url)?;
         let (u, r, chain) = policy::read(u, l, self.t, &mut Guard(&mut self.s, &self.o), None)?;
