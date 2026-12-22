@@ -94,6 +94,11 @@ pub fn emit(out: &mut impl Write, d: &Document, chain: &[String]) -> io::Result<
         )?;
         end = p.end;
     }
+    links(out, d)?;
+    out.flush()
+}
+
+fn links(out: &mut impl Write, d: &Document) -> io::Result<()> {
     for a in &d.links {
         write!(
             out,
@@ -109,5 +114,5 @@ pub fn emit(out: &mut impl Write, d: &Document, chain: &[String]) -> io::Result<
             a.nofollow
         )?;
     }
-    out.flush()
+    Ok(())
 }

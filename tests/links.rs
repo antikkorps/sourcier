@@ -14,7 +14,7 @@ fn read(s: &str) -> Document {
 
 #[test]
 fn words_only() {
-    let html=b"<a href=x></a><a href=x> <br></a><a href=x><img alt=cat></a><a>words</a><button><a href=x>no</a></button><area href=x><link href=x><script>no</script><form>yes</form>";
+    let html = include_bytes!("pages/empty-links.html");
     let d = extract(html, PAGE, 0, L).unwrap();
     assert_eq!(d.extracted_text, "words\nyes");
     assert!(d.links.is_empty());
@@ -48,9 +48,7 @@ fn spans() {
 
 #[test]
 fn targets() {
-    let d = read(
-        "<a href='#here'>self</a><a href='https://E.TEST:443/a/p'>self</a><a href='mailto:x'>mail</a><a href='http://['>bad</a><a href='https://user@a/'>user</a><a href='https://:pass@a/'>pass</a><a href='http://127.1:99/'>local</a><a href='?x&amp;y#x'>query</a>",
-    );
+    let d = read(include_str!("pages/destinations.html"));
     assert_eq!(d.links.len(), 2);
     assert_eq!(d.links[0].url, "http://127.0.0.1:99/");
     assert_eq!(d.links[1].url, "https://e.test/a/p?x&y");
@@ -75,9 +73,7 @@ fn duplicates() {
 
 #[test]
 fn base() {
-    let d = read(
-        "<template><base href='/bad/'></template><base target=x><a href=x>X</a><base href='../ok/'><base href='/bad/'><a href='#f'>F</a>",
-    );
+    let d = read(include_str!("pages/bases.html"));
     assert_eq!(d.links[0].url, "https://e.test/ok/x");
     assert_eq!(d.links[1].url, "https://e.test/ok/");
     for first in ["http://[", "data:,x", "javascript:x", ""] {
@@ -106,7 +102,13 @@ fn bounds() {
             .links
             .is_empty()
     );
-    let d=extract("<a href='/é'>x</a><a href='/é'>x</a><a href='https://user@e.test/long'>u</a><a href='/a#long'>a</a>".as_bytes(),"https://e.test/",0,Limits{url:16,..L}).unwrap();
+    let d = extract(
+        include_bytes!("pages/link-length.html"),
+        "https://e.test/",
+        0,
+        Limits { url: 16, ..L },
+    )
+    .unwrap();
     assert_eq!(d.links_too_long, 2);
     assert_eq!(d.links.len(), 1);
     assert_eq!(d.links[0].url, "https://e.test/a");

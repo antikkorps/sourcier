@@ -125,11 +125,8 @@ fn spans<'a>(nodes: &'a [Node], text: &str, limit: usize) -> Result<Vec<Span<'a>
             Event::Open(target) => {
                 let start = chars.peek().map_or(text.len(), |(i, _)| *i);
                 open.push(found.len());
-                found.push(Span {
-                    target,
-                    start,
-                    end: 0,
-                });
+                let end = 0;
+                found.push(Span { target, start, end });
             }
             Event::Close => {
                 let index = open.pop().expect("paired tree events");
@@ -170,10 +167,11 @@ pub(crate) fn read(
     let base = first_base(nodes)
         .and_then(|s| resolve(page.as_ref(), s, codec))
         .filter(|u| !matches!(u.scheme(), "javascript" | "data"));
+    let reference = base.as_ref().or(page.as_ref());
     let mut links = vec![];
     let mut skipped = 0;
-    for Span { target, start, end } in anchors {
-        let Some(url) = resolve(base.as_ref().or(page.as_ref()), &target.href, codec) else {
+    for span in anchors {
+        let Some(url) = resolve(reference, &span.target.href, codec) else {
             continue;
         };
         if !eligible(&url, page.as_ref()) {
@@ -181,16 +179,23 @@ pub(crate) fn read(
         }
         if url.as_str().len() > limits.url {
             skipped += 1;
-            continue;
+        } else {
+            links.push(span.link(&url, text));
         }
-        links.push(Link {
+    }
+    Ok((links, skipped))
+}
+
+impl Span<'_> {
+    fn link(self, url: &Url, text: &str) -> Link {
+        let Self { target, start, end } = self;
+        Link {
             // Discard spare capacity from a long base or removed fragment.
             url: url.as_str().to_owned(),
             start,
             end,
             text: text[start..end].into(),
             nofollow: target.nofollow,
-        });
+        }
     }
-    Ok((links, skipped))
 }
