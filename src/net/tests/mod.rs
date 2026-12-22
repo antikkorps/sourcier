@@ -74,7 +74,7 @@ fn resolution() {
     let mut t = NetTransport::new(SECOND);
     let ips: Vec<IpAddr> = vec!["::1".parse().unwrap(), "127.0.0.1".parse().unwrap()];
     let expected = ips.clone();
-    assert_eq!(t.lookup(move || ips).unwrap(), expected);
+    assert_eq!(t.lookup(move || Ok(ips)).unwrap(), expected);
     for _ in 1..64 {
         assert_eq!(t.resolve("127.0.0.1").unwrap(), expected[1..]);
     }
@@ -87,7 +87,7 @@ fn budget() {
     assert_eq!(
         t.lookup(|| {
             thread::sleep(SECOND);
-            vec![]
+            Ok(vec![])
         }),
         Err(BudgetExpired)
     );
