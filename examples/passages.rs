@@ -43,6 +43,7 @@ fn run() -> Result<(), Box<dyn Error>> {
 fn print_page(html: &[u8], url: &str, mut out: impl Write) -> Result<(), Box<dyn Error>> {
     let seconds = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
     let doc = extract(html, url, seconds.try_into()?, LIMITS)?;
+    // Omit retrieved_at so the output stays identical across runs despite the system clock.
     writeln!(out, "title: {}", doc.title)?;
     writeln!(out, "page_sha256: {}", doc.page_sha256)?;
     for p in doc.passages {

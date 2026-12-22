@@ -35,6 +35,9 @@ assert_eq!(doc.passages[0].text, "Loose word now");
 # Ok::<(), sourcier::ExtractError>(())
 ```
 
+The last line lets the documentation test use `?` to propagate extraction
+errors, and rustdoc hides it in the rendered crate documentation.
+
 ## Principles
 
 - Deterministic code only: no language model anywhere in the tool.
