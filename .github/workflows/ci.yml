@@ -27,10 +27,13 @@ jobs:
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
+      # Without features first: the crate must stand without the network.
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+      - run: cargo clippy --all-targets --all-features --locked -- -D warnings
+      - run: cargo test --all-features --locked
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny
       - name: Dependencies carry a permissive licence only (deny.toml)
-        run: cargo deny check licenses
+        run: cargo deny --all-features check licenses
