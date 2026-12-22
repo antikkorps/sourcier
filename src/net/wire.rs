@@ -66,12 +66,7 @@ impl Wire {
     fn size(&mut self) -> Result<(), NetError> {
         let mut data = vec![];
         let line = line(&mut self.input, &mut 8192, &mut data).map_err(|_| InvalidHttp)?;
-        let digits = line.split(|b| *b == b';').next().ok_or(InvalidHttp)?;
-        if !digits.iter().all(u8::is_ascii_hexdigit) {
-            return Err(InvalidHttp);
-        }
-        let n = u64::from_str_radix(std::str::from_utf8(digits).map_err(|_| InvalidHttp)?, 16)
-            .map_err(|_| InvalidHttp)?;
+        let n = super::chunk::size(line)?;
         if n == 0 {
             self.state = State::Done;
             self.append(b"0\r\n\r\n");
@@ -96,26 +91,29 @@ impl Wire {
                 self.state = State::Size;
             }
             State::Plain | State::Data(_) => {
-                let out = self.buffers.input_append_buf();
-                let len = match self.state {
-                    State::Data(n) => n.min(out.len() as u64) as usize,
-                    _ => out.len(),
-                };
-                let n = self.input.read(&mut out[..len]).map_err(|_| InvalidHttp)?;
-                if let State::Data(left) = &mut self.state {
-                    if n == 0 {
-                        return Err(InvalidHttp);
-                    }
-                    *left -= n as u64;
-                    if *left == 0 {
-                        self.state = State::Delimiter;
-                    }
-                }
-                self.buffers.input_appended(n);
-                return Ok(n > 0);
+                return self.payload();
             }
         }
         Ok(true)
+    }
+    fn payload(&mut self) -> Result<bool, NetError> {
+        let out = self.buffers.input_append_buf();
+        let len = match self.state {
+            State::Data(n) => n.min(out.len() as u64) as usize,
+            _ => out.len(),
+        };
+        let n = self.input.read(&mut out[..len]).map_err(|_| InvalidHttp)?;
+        if let State::Data(left) = &mut self.state {
+            if n == 0 {
+                return Err(InvalidHttp);
+            }
+            *left -= n as u64;
+            if *left == 0 {
+                self.state = State::Delimiter;
+            }
+        }
+        self.buffers.input_appended(n);
+        Ok(n > 0)
     }
 }
 impl Io for Wire {
@@ -162,11 +160,7 @@ fn fields(input: &mut Input, left: &mut usize, data: &mut Vec<u8>) -> Result<boo
         if i == 128 {
             return Err(HeadersTooLarge);
         }
-        let colon = field.iter().position(|b| *b == b':').ok_or(InvalidHttp)?;
-        let key = &field[..colon];
-        let value = field[colon + 1..].trim_ascii();
-        ureq::http::HeaderName::from_bytes(key).map_err(|_| InvalidHttp)?;
-        ureq::http::HeaderValue::from_bytes(value).map_err(|_| InvalidHttp)?;
+        let (key, value) = parse_field(field)?;
         if key.eq_ignore_ascii_case(b"content-length") {
             let n = std::str::from_utf8(value)
                 .map_err(|_| InvalidHttp)?
@@ -187,4 +181,13 @@ fn fields(input: &mut Input, left: &mut usize, data: &mut Vec<u8>) -> Result<boo
         }
     }
     Err(HeadersTooLarge)
+}
+
+fn parse_field(field: &[u8]) -> Result<(&[u8], &[u8]), NetError> {
+    let colon = field.iter().position(|b| *b == b':').ok_or(InvalidHttp)?;
+    let key = &field[..colon];
+    let value = &field[colon + 1..];
+    ureq::http::HeaderName::from_bytes(key).map_err(|_| InvalidHttp)?;
+    ureq::http::HeaderValue::from_bytes(value).map_err(|_| InvalidHttp)?;
+    Ok((key, value.trim_ascii()))
 }

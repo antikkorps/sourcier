@@ -67,6 +67,9 @@ fn uri(r: &Request) -> Result<Uri, NetError> {
     {
         return Err(InvalidRequest);
     }
+    authority_uri(r, default)
+}
+fn authority_uri(r: &Request, default: u16) -> Result<Uri, NetError> {
     let port = r.address.port();
     let authority = if port == default {
         r.host.clone()
@@ -95,24 +98,36 @@ pub(super) fn get(t: &NetTransport, r: Request) -> Result<Response, NetError> {
     } else {
         None
     };
-    let config = Agent::config_builder()
-        .proxy(None)
-        .max_redirects(0)
-        .max_redirects_will_error(false)
-        .http_status_as_error(false)
-        .max_response_header_size(r.header_limit)
-        .build();
     let dial = Dial {
         budget: t.budget,
         limit: r.header_limit,
         tls,
     };
-    let agent = Agent::with_parts(config, dial, Pin(r.address));
+    let agent = build(dial, r.address);
     let mut req = agent.get(uri);
     for (name, value) in r.headers {
         req = req.header(name, value);
     }
-    let mut response = req.call().map_err(classify)?;
+    response(req.call().map_err(classify)?, r.limit)
+}
+fn build(dial: Dial, address: SocketAddr) -> Agent {
+    use ureq::config::AutoHeaderValue;
+    let config = Agent::config_builder()
+        .user_agent(AutoHeaderValue::None)
+        .accept(AutoHeaderValue::None)
+        .accept_encoding(AutoHeaderValue::None)
+        .proxy(None)
+        .max_redirects(0)
+        .max_redirects_will_error(false)
+        .http_status_as_error(false)
+        .max_response_header_size(dial.limit)
+        .build();
+    Agent::with_parts(config, dial, Pin(address))
+}
+fn response(
+    mut response: ureq::http::Response<ureq::Body>,
+    limit: usize,
+) -> Result<Response, NetError> {
     let headers = response
         .headers()
         .iter()
@@ -122,11 +137,11 @@ pub(super) fn get(t: &NetTransport, r: Request) -> Result<Response, NetError> {
     response
         .body_mut()
         .as_reader()
-        .take((r.limit as u64).saturating_add(1))
+        .take((limit as u64).saturating_add(1))
         .read_to_end(&mut body)
         .map_err(|_| InvalidHttp)?;
-    let cut = body.len() > r.limit;
-    body.truncate(r.limit);
+    let cut = body.len() > limit;
+    body.truncate(limit);
     Ok(Response {
         status: response.status().as_u16(),
         headers,

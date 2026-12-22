@@ -40,6 +40,9 @@ fn framing() {
         assert_eq!(r.body, b"abc");
         assert!(!r.cut);
     }
+}
+#[test]
+fn lengths() {
     for s in [
         "Content-Length: 4\r\n\r\nab",
         "Content-Length: 2\r\nContent-Length: 3\r\n\r\nabc",
@@ -53,6 +56,9 @@ fn framing() {
             "{s}"
         );
     }
+}
+#[test]
+fn malformed() {
     for c in [
         "zz\r\n",
         "fffffffffffffffffffff\r\n",
@@ -70,7 +76,7 @@ fn framing() {
     }
     for b in [
         b"garbage".as_slice(),
-        b"HTTP/1.1 101 Switching Protocols\r\n\r\n",
+        b"HTTP/1.1 101 Switching Protocols\r\n\r\nHTTP/1.1 200 OK\r\n\r\n",
     ] {
         assert_eq!(read(b, 999).unwrap_err(), InvalidHttp);
     }

@@ -5,6 +5,7 @@ use std::{
     sync::mpsc,
     time::{Duration, Instant},
 };
+mod chunk;
 mod client;
 mod socket;
 #[cfg(test)]

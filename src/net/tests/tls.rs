@@ -55,27 +55,7 @@ fn once(l: TcpListener, https: bool, close: bool, t: &mut NetTransport) {
     if https {
         r.scheme = "https".into();
     }
-    let handle = thread::spawn(move || {
-        let (s, _) = l.accept().unwrap();
-        let bytes = if https {
-            let mut s = server(OK, s);
-            let b = receive(&mut s);
-            assert_eq!(s.conn.server_name(), Some("pin.invalid"));
-            if !close {
-                s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
-                    .unwrap();
-            }
-            b
-        } else {
-            let mut s = s;
-            let b = receive(&mut s);
-            s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
-                .unwrap();
-            b
-        };
-        assert_eq!(bytes,format!("GET /probe?q HTTP/1.1\r\nhost: pin.invalid:{}\r\nuser-agent: probe\r\naccept: text/html\r\naccept-encoding: identity\r\n\r\n",address.port()).as_bytes());
-        l
-    });
+    let handle = thread::spawn(move || verify(l, https, close, address));
     let result = t.get(r);
     if close {
         assert!(result.is_err())
@@ -119,4 +99,26 @@ fn pin() {
     );
     proxy.set_nonblocking(true).unwrap();
     assert!(proxy.accept().is_err());
+}
+
+fn verify(l: TcpListener, https: bool, close: bool, address: SocketAddr) -> TcpListener {
+    let (s, _) = l.accept().unwrap();
+    let bytes = if https {
+        let mut s = server(OK, s);
+        let b = receive(&mut s);
+        assert_eq!(s.conn.server_name(), Some("pin.invalid"));
+        if !close {
+            s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+                .unwrap();
+        }
+        b
+    } else {
+        let mut s = s;
+        let b = receive(&mut s);
+        s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+            .unwrap();
+        b
+    };
+    assert_eq!(bytes,format!("GET /probe?q HTTP/1.1\r\nhost: pin.invalid:{}\r\nuser-agent: probe\r\naccept: text/html\r\naccept-encoding: identity\r\n\r\n",address.port()).as_bytes());
+    l
 }
