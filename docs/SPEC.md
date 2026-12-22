@@ -297,16 +297,17 @@ passages from bytes they already hold compiles no HTTP client and no TLS.
 The maintainer's decisions:
 
 - an HTTP client reduced to what is needed, with `rustls` for TLS. The
-  candidate is `ureq` 3 without its default features; measured that way it
-  brings 24 packages. It is kept only if the plan proves, with a test, the
-  pinning of behaviour 1 below; otherwise the plan proposes `hyper`, and
-  says what it costs;
+  client is `ureq`, at an exact version and without its default features:
+  the plan proved the pinning of behaviour 1 below with it, and that proof
+  stays in the suite as a test, since it rests on interfaces the client
+  does not promise to keep;
 - the certificate authorities are the list shipped by `webpki-roots`, so
   that the tool behaves the same on every machine. Its licence,
   CDLA-Permissive-2.0, is let in for that crate alone (`deny.toml`);
-- the plan names the cryptography provider (`ring` or `aws-lc-rs`) with what
-  each asks of the machine that builds (a C compiler, `cmake`), and prefers
-  the one that asks least.
+- the cryptography provider is `aws-lc-rs`, the one `rustls` is moving to
+  (it marks `ring` as deprecated). It asks for a C compiler on the machine
+  that builds. Client and provider add 25 packages on Linux, build
+  dependencies included.
 
 Any other dependency is proposed in the plan, with its licence and the
 packages it brings, before it is added.
