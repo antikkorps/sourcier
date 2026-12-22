@@ -1,4 +1,7 @@
 #![doc = include_str!("../README.md")]
+mod encoding;
+mod prescan;
+pub use encoding::{EncodingInfo, EncodingSource};
 mod input;
 mod passages;
 mod text;
@@ -25,6 +28,8 @@ pub struct Limits {
 /// Shared source metadata and passages in reading order.
 #[derive(Debug)]
 pub struct Document {
+    /// Selected character encoding and its origin.
+    pub encoding: EncodingInfo,
     /// Opaque source identifier.
     pub url: String,
     /// Normalized page title, empty when absent.
@@ -67,10 +72,12 @@ pub enum ExtractError {
     TagTooLong,
     /// Empty input or embedded NUL.
     InvalidPage,
-    /// The page declares a different character set.
+    /// The winning label is unknown or forbidden.
     UnsupportedEncoding,
     /// Input bytes are not well-formed UTF-8.
     InvalidUtf8,
+    /// Malformed data in a non-UTF-8 encoding.
+    InvalidByteSequence,
 }
 
 /// Extract a document from raw HTML without fetching its URL.
@@ -80,8 +87,20 @@ pub fn extract(
     retrieved_at: i64,
     limits: Limits,
 ) -> Result<Document, ExtractError> {
+    extract_with_charset(html, url, retrieved_at, limits, None)
+}
+
+/// Extract using the optional unquoted HTTP charset label. A leading BOM wins.
+pub fn extract_with_charset(
+    html: &[u8],
+    url: &str,
+    retrieved_at: i64,
+    limits: Limits,
+    charset: Option<&str>,
+) -> Result<Document, ExtractError> {
     input::validate(html, url, limits)?;
-    let nodes = tokens::parse(html, limits)?;
+    let (codec, source, payload) = encoding::select(html, charset)?;
+    let nodes = tokens::parse(payload, limits, codec)?;
     let mut page_sha256 = String::with_capacity(64);
     for byte in Sha256::digest(html) {
         use std::fmt::Write;
@@ -90,6 +109,10 @@ pub fn extract(
     let extracted_text = text::body(&nodes);
     let passages = passages::split(&extracted_text, limits.passage);
     Ok(Document {
+        encoding: EncodingInfo {
+            name: codec.name(),
+            source,
+        },
         url: url.into(),
         retrieved_at,
         title: text::title(&nodes),
@@ -113,8 +136,9 @@ impl std::fmt::Display for ExtractError {
             Self::TooDeep => "element nesting exceeds the depth limit",
             Self::TagTooLong => "tag or comment exceeds the byte limit",
             Self::InvalidPage => "empty page or embedded NUL",
-            Self::UnsupportedEncoding => "page declares an encoding other than UTF-8",
+            Self::UnsupportedEncoding => "unknown or forbidden encoding",
             Self::InvalidUtf8 => "invalid UTF-8 byte sequence",
+            Self::InvalidByteSequence => "invalid byte sequence in the selected encoding",
         })
     }
 }

@@ -21,8 +21,8 @@ fn reject_headers() {
         ("Content-Encoding", "gzip", Encoding),
         (
             "Content-Type",
-            "text/html; charset=gbk",
-            Extract(ExtractError::UnsupportedEncoding),
+            "text/html; charset=bad label",
+            InvalidHeader,
         ),
         ("Content-Length", "1,2", InvalidHeader),
         ("Content-Type", "text/html,text/plain", InvalidHeader),
@@ -57,6 +57,7 @@ fn document() {
     let mut l = limits();
     l.allowed.push(("http".into(), 80));
     let d = fetch_and_extract("http://x.test", 99, &l, &mut f).unwrap();
+    assert_eq!(d.encoding.source, EncodingSource::Header);
     assert_eq!(d.url, URL);
     assert_eq!(d.retrieved_at, 99);
     assert_eq!(d.extracted_text, "hello");
@@ -73,5 +74,70 @@ fn boundaries() {
     assert_eq!(
         reason(URL, &l, &mut fake(vec![reply(404), html()])),
         Extract(ExtractError::PageTooLarge)
+    );
+}
+#[test]
+fn legacy_header() {
+    let mut r = html();
+    r.headers[0].1 = b"text/html; charset=\"latin1\"".to_vec();
+    r.body = include_bytes!("../pages/conflict.html").to_vec();
+    let mut f = fake(vec![reply(404), r]);
+    assert_eq!(
+        fetch_and_extract(URL, 1, &limits(), &mut f)
+            .unwrap()
+            .extracted_text,
+        "€"
+    );
+}
+
+#[test]
+fn syntax_before_bom() {
+    for label in [
+        "",
+        "\"\"",
+        "x/y",
+        "a; charset=b",
+        "\u{a0}utf8",
+        "\"utf-8",
+        "a=b",
+    ] {
+        let mut r = html();
+        r.headers[0].1 = format!("text/html; charset={label}").into_bytes();
+        r.body = include_bytes!("../pages/marked.html").to_vec();
+        assert_eq!(
+            reason(URL, &limits(), &mut fake(vec![reply(404), r])),
+            InvalidHeader,
+            "{label:?}"
+        );
+    }
+}
+#[test]
+fn only_extraction_resolves_labels() {
+    let mut r = html();
+    r.headers[0].1 = b"text/html; charset=unknown".to_vec();
+    let mut f = fake(vec![reply(404), r]);
+    let page = fetch(URL, 1, &limits(), &mut f).unwrap();
+    assert_eq!(page.charset.as_deref(), Some("unknown"));
+    assert_eq!(
+        extract_with_charset(
+            &page.bytes,
+            URL,
+            1,
+            limits().extract,
+            page.charset.as_deref()
+        )
+        .unwrap_err(),
+        ExtractError::UnsupportedEncoding
+    );
+    let mut r = html();
+    r.headers[0].1 = b"text/html; charset=utf-7".to_vec();
+    r.body = include_bytes!("../pages/marked.html").to_vec();
+    let mut f = fake(vec![reply(404), r]);
+    assert_eq!(
+        fetch_and_extract(URL, 1, &limits(), &mut f)
+            .unwrap()
+            .encoding
+            .source,
+        EncodingSource::Mark
     );
 }

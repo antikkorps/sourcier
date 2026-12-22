@@ -18,7 +18,6 @@ pub(crate) struct Node {
     depth: usize,
     parent: Option<usize>,
     integration: bool,
-    pub unsupported: bool,
 }
 
 pub(crate) struct Tree {
@@ -99,11 +98,7 @@ impl TreeSink for Tree {
 
     fn finish(self) -> Self::Output {
         self.check_depth()?;
-        let nodes = self.nodes.into_inner();
-        if nodes.iter().any(|n| n.unsupported) {
-            return Err(ExtractError::UnsupportedEncoding);
-        }
-        Ok(nodes)
+        Ok(self.nodes.into_inner())
     }
     fn get_document(&self) -> usize {
         0
@@ -118,9 +113,8 @@ impl TreeSink for Tree {
             nodes[*id].name.as_ref().expect("element handle")
         })
     }
-    fn create_element(&self, name: QualName, attrs: Vec<Attribute>, flags: ElementFlags) -> usize {
+    fn create_element(&self, name: QualName, _attrs: Vec<Attribute>, flags: ElementFlags) -> usize {
         self.push(Node {
-            unsupported: name.local.as_ref() == "meta" && crate::input::rejects_meta(&attrs),
             name: Some(name),
             integration: flags.mathml_annotation_xml_integration_point,
             ..Node::default()

@@ -5,7 +5,7 @@ the web and returns passages with where they come from.
 
 ## Use
 
-Stage 1 extracts passages from UTF-8 HTML you already have. Try the
+Sourcier extracts passages from HTML you already have. Try the
 example with a file path and its source URL. The URL is never fetched.
 
 ```bash
@@ -15,6 +15,17 @@ cargo run --quiet --example passages -- tests/pages/body.html https://example.or
 The first two lines give the title and SHA-256 of the original bytes.
 Each remaining line gives `start..end`, a tab and the passage text.
 Offsets count bytes in the extracted text, with the end excluded.
+
+The first available source wins: a leading UTF-8 or UTF-16 byte order mark,
+the HTTP charset, a complete meta declaration within the first 1,024 bytes,
+then UTF-8. Sourcier uses WHATWG labels and rejects unsupported labels and
+malformed sequences. The bounded prescan skips comments and raw text such
+as scripts. It does not interpret script escapes or build a second tree.
+Use `extract_with_charset(html, url, time, limits, Some("latin1"))` for an
+unquoted HTTP label, or `extract` when you have only the bytes.
+`fetch` preserves the final response label in `FetchedPage.charset`.
+`Document.encoding` gives the canonical name and source. The page limit and
+hash cover the original bytes. Tag and passage sizes count decoded UTF-8.
 
 In Rust, pass the retrieval time as UTC Unix seconds and choose limits
 for your input. All sizes except nesting depth are in bytes.

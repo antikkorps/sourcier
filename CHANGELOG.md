@@ -4,6 +4,9 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- Read HTML in declared WHATWG encodings and report the chosen encoding
+  and its source. Fetch passes the final HTTP charset to extraction.
+
 - Fetch over HTTP or verified HTTPS with the optional `net` feature,
   `NetTransport` and the `fetch` example.
 
