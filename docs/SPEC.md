@@ -487,6 +487,37 @@ odd case or spacing, UTF-7 and the replacement encodings, a page that
 switches to malformed bytes halfway, and a UTF-16 page with and without its
 mark.
 
+## Preformatted text (after 3a)
+
+Found by reading real documentation pages: a code sample comes out on one
+line, its line ends and its indentation collapsed like any other
+whitespace. For code that is a loss of meaning (in Python the indentation
+is the program), and a caller can no longer tell a sample from a sentence.
+
+1. **Whitespace is kept inside `pre`.** Spaces, tabs and line ends are
+   given as written, `<br>` being a line end. Line ends are normalised to
+   one line feed. As HTML says, a line end right after the opening tag is
+   not part of the text. Empty lines at the start and at the end of the
+   block, and spaces at the end of a line, are removed; nothing else is.
+2. **Still one block.** A `pre` gives its text once, in document order,
+   like any block; inline elements inside it (the `span` a highlighter
+   adds, `code`) add and remove nothing. A `pre` holding only whitespace
+   gives no passage.
+3. **Split at line ends.** A preformatted block longer than the passage
+   limit is split between two lines; a single line longer than the limit is
+   split as a long word is in stage 1. No line is cut when it fits.
+4. **Reported.** A passage says whether it is preformatted. Blocks are
+   still separated by one newline in the extracted text, so the offsets,
+   not the newlines, tell where a passage ends; rule 4 of stage 1 holds.
+5. **Nothing else changes.** A page with no `pre` gives the same document
+   as before, byte for byte, apart from the new field.
+
+Done when each behaviour has its tests, written first, and the report under
+"Attack your own work" covers at least: a sample indented with tabs and
+with spaces, one wrapped in highlighter spans line by line, a `pre` inside
+a list item and inside a table cell, nested `pre`, a `pre` never closed, a
+one-megabyte line, and a block of only line ends.
+
 ## Stage 3b — plain text (after 3a)
 
 A page served as `text/plain` gives passages too.
@@ -524,7 +555,8 @@ written in any language: this is how another tool takes them in.
    first the document (`"type":"document"`: the URL, the chain of URLs gone
    through, the title, `retrieved_at`, `page_sha256`, the encoding and what
    decided it, the kind), then one line per passage (`"type":"passage"`:
-   `start`, `end`, `text`), in the order of the page. Every line carries
+   `start`, `end`, `text`, and whether it is preformatted), in the order of
+   the page. Every line carries
    `"schema":"sourcier-v1"`. The extracted text is not printed whole: the
    passages and their offsets give it back.
 3. **A format that is kept.** The fields and their order are fixed and
@@ -536,9 +568,10 @@ written in any language: this is how another tool takes them in.
    tells apart a wrong use of the command (2), a page refused by a rule
    (3), and a failure of the network (4).
 5. **Limits.** Every limit of the library has an option and a default
-   written in `docs/OUTPUT.md`; the defaults are the ones a real page
-   passes (the tag limit that let a long reference page through was 4,096
-   bytes). No option turns a rule off: no way to skip `robots.txt`, the
+   written in `docs/OUTPUT.md`; the defaults are the ones real pages
+   pass: of fifteen documentation and reference pages read on 2026-12-22, a
+   tag limit of 4,096 bytes refused two and 16,384 let all through, so the
+   default tag limit is 16,384. No option turns a rule off: no way to skip `robots.txt`, the
    address check or the certificate check.
 6. **Nothing else.** No configuration file, no environment variable read,
    no colour, no progress display.
