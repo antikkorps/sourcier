@@ -297,16 +297,17 @@ passages from bytes they already hold compiles no HTTP client and no TLS.
 The maintainer's decisions:
 
 - an HTTP client reduced to what is needed, with `rustls` for TLS. The
-  candidate is `ureq` 3 without its default features; measured that way it
-  brings 24 packages. It is kept only if the plan proves, with a test, the
-  pinning of behaviour 1 below; otherwise the plan proposes `hyper`, and
-  says what it costs;
+  client is `ureq`, at an exact version and without its default features:
+  the plan proved the pinning of behaviour 1 below with it, and that proof
+  stays in the suite as a test, since it rests on interfaces the client
+  does not promise to keep;
 - the certificate authorities are the list shipped by `webpki-roots`, so
   that the tool behaves the same on every machine. Its licence,
   CDLA-Permissive-2.0, is let in for that crate alone (`deny.toml`);
-- the plan names the cryptography provider (`ring` or `aws-lc-rs`) with what
-  each asks of the machine that builds (a C compiler, `cmake`), and prefers
-  the one that asks least.
+- the cryptography provider is `aws-lc-rs`, the one `rustls` is moving to
+  (it marks `ring` as deprecated). It asks for a C compiler on the machine
+  that builds. Client and provider add 25 packages on Linux, build
+  dependencies included.
 
 Any other dependency is proposed in the plan, with its licence and the
 packages it brings, before it is added.
@@ -336,29 +337,49 @@ packages it brings, before it is added.
    (`Content-Length`, chunked transfer) is undone. The request carries the
    headers of the `Request` and `Host`, and no other the client would add
    by habit.
-5. **Headers as they came.** Every header line is returned, repeats
-   included, in the order received, values as bytes: stage 2a decides on
-   them and must see what the server sent.
-6. **Bounded in size.** Headers over `header_limit` are an error. At most
-   `limit` bytes of body are returned, and `cut` says whether there were
-   more; the transport stops reading there, it does not drain the rest.
-7. **Bounded in time.** A transport is created for one call with a budget
+5. **Headers as they came.** Every value of a header is returned, repeats
+   included, the values of one name in the order received, as bytes: stage
+   2a decides on them and must see what the server sent. The order between
+   different names is not required.
+6. **Bounded in size.** `header_limit` counts every byte from the first of
+   the response to the blank line that ends its final head: status lines,
+   line ends, and every interim (1xx) response before it, added up. Over
+   it, or with more fields than the parser accepts, the error is headers
+   too large. At most `limit` bytes of body are returned, and `cut` says
+   whether there were more; the transport stops reading there, it does not
+   drain the rest. Trailers are not read.
+7. **Framing.** Nothing is returned from a part of a body. A length
+   together with chunked transfer, lengths that disagree, a malformed
+   chunk, an end before the declared length or before the last chunk: not
+   HTTP. A body longer than its declared length is returned up to that
+   length, not cut. A body that ends with the connection is accepted, over
+   TLS only when the connection was closed properly: otherwise a cut could
+   not be told from the end. A status 101 is not HTTP either: no upgrade
+   was asked.
+8. **A request that cannot be sent.** A control character, a space or a
+   line end in the host or the path, a path that does not start with `/`,
+   a scheme other than `http` or `https`, a header limit of zero: an error
+   of its own, and nothing is written to the network.
+9. **Bounded in time.** A transport is created for one call with a budget
    of time, measured on a monotonic clock. The budget covers everything it
    does from then on, across every `resolve` and `get`: once it is spent,
    whatever is in progress fails with an error that says so, and so does
    any later operation. A server that accepts and stays silent, that sends
    one byte now and then, or that never ends its headers or its body is
    cut by the budget, not by a timeout that each byte resets. If the
-   system's name resolution cannot be interrupted, the plan says how the
-   budget is still kept.
-   This is the one place where a clock is read. It never changes what a
-   page yields: only whether the call ends in time.
-8. **Resolution.** `resolve` returns every address the system's resolver
+   system's name resolution cannot be interrupted, it runs in a thread
+   that is abandoned when the budget runs out and whose late answer is
+   dropped; a transport accepts a bounded number of resolutions. Nothing
+   is shared between transports.
+   A clock is read in two places only: this budget, and the dates of a
+   certificate, which TLS checks against the time of the machine. Neither
+   changes what a page yields: only whether the call succeeds.
+10. **Resolution.** `resolve` returns every address the system's resolver
    gives, in its order, IPv4 and IPv6. It does not filter: that is rule 2 of
    stage 2a.
-9. **Errors.** One error type, with a variant for each of: resolution,
+11. **Errors.** One error type, with a variant for each of: resolution,
    connection, TLS, the budget of time, headers too large, a response that
-   is not HTTP. Its text is a sentence. No panic, whatever the server sends.
+   is not HTTP, a request that cannot be sent. Its text is a sentence. No panic, whatever the server sends.
 
 ### Tests
 
@@ -367,8 +388,15 @@ themselves on the loopback address, written with the standard library, each
 playing one behaviour (silent, slow, endless, lying about its length,
 closing in the middle, answering garbage). They call the transport
 directly, since stage 2a's rules would rightly refuse a loopback address.
-One test goes through `fetch` end to end with a caller's limits that allow
-the test's port, to show the two stages fit.
+One test goes through `fetch` end to end, over `http` with a caller's
+limits that allow it, behind a wrapper of the tests that answers a public
+address and maps it to the loopback server just before the real request;
+another shows that without the wrapper `fetch` refuses the address.
+
+The tests of TLS trust a test authority through a constructor that exists
+only when the crate's own tests are compiled. Its certificates and keys are
+fixtures committed with the script that made them, with fixed dates and a
+test clock: nothing is generated when the tests run.
 
 Tests that wait for a budget to run out use budgets of a fraction of a
 second, and the whole suite stays under a few seconds.
