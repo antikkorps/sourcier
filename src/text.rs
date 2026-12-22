@@ -1,5 +1,53 @@
 use crate::tree::Node;
 
+const EXCLUDED: &[&str] = &[
+    "head", "script", "style", "noscript", "template", "title", "svg", "math", "iframe", "object",
+    "canvas", "audio", "video", "button", "select", "datalist", "textarea",
+];
+const BLOCKS: &[&str] = &[
+    "address",
+    "article",
+    "aside",
+    "blockquote",
+    "caption",
+    "dd",
+    "details",
+    "dialog",
+    "div",
+    "dl",
+    "dt",
+    "fieldset",
+    "figcaption",
+    "figure",
+    "footer",
+    "form",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "header",
+    "hgroup",
+    "hr",
+    "li",
+    "main",
+    "nav",
+    "ol",
+    "p",
+    "pre",
+    "section",
+    "summary",
+    "table",
+    "tbody",
+    "td",
+    "tfoot",
+    "th",
+    "thead",
+    "tr",
+    "ul",
+];
+
 impl Node {
     fn tag(&self) -> &str {
         self.name.as_ref().map_or("", |name| name.local.as_ref())
@@ -28,9 +76,9 @@ pub fn body(nodes: &[Node]) -> String {
         };
         let node = &nodes[id];
         match node.tag() {
-            "head" | "script" | "style" | "noscript" | "template" => continue,
+            tag if EXCLUDED.contains(&tag) => continue,
             "br" => block.push(' '),
-            "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "li" | "th" | "td" | "blockquote" => {
+            tag if BLOCKS.contains(&tag) => {
                 flush(&mut block, &mut blocks);
                 stack.push(None);
             }
