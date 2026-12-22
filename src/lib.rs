@@ -48,6 +48,16 @@ pub struct Passage {
 /// Reason extraction failed.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ExtractError {
+    /// Zero size or a passage limit below four bytes.
+    InvalidLimits,
+    /// Missing source identifier.
+    EmptyUrl,
+    /// Source identifier exceeds the byte limit.
+    UrlTooLong,
+    /// HTML exceeds the byte limit.
+    PageTooLarge,
+    /// Empty input or embedded NUL.
+    InvalidPage,
     /// The page declares a different character set.
     UnsupportedEncoding,
     /// Input bytes are not well-formed UTF-8.
@@ -61,6 +71,7 @@ pub fn extract(
     retrieved_at: i64,
     limits: Limits,
 ) -> Result<Document, ExtractError> {
+    input::validate(html, url, limits)?;
     let mut page_sha256 = String::with_capacity(64);
     for byte in Sha256::digest(html) {
         use std::fmt::Write;
@@ -71,7 +82,7 @@ pub fn extract(
         return Err(ExtractError::UnsupportedEncoding);
     }
     let extracted_text = text::body(&nodes);
-    let passages = passages::split(&extracted_text, limits.passage.max(4));
+    let passages = passages::split(&extracted_text, limits.passage);
     Ok(Document {
         url: url.into(),
         retrieved_at,

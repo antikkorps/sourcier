@@ -92,3 +92,33 @@ fn encoding() {
     );
     assert_eq!(read(BOM, 8).extracted_text, "simple");
 }
+#[test]
+fn limits() {
+    let exact = Limits { page: 6, ..LIMITS };
+    for limits in [
+        Limits { page: 5, ..exact },
+        Limits { url: 5, ..exact },
+        Limits { page: 0, ..exact },
+        Limits { url: 0, ..exact },
+        Limits {
+            passage: 3,
+            ..exact
+        },
+        Limits {
+            passage: 0,
+            ..exact
+        },
+    ] {
+        assert!(extract(PLAIN, "opaque", 0, limits).is_err());
+    }
+    for bytes in [
+        include_bytes!("pages/empty.html").as_slice(),
+        include_bytes!("pages/nul.html"),
+    ] {
+        assert!(extract(bytes, "opaque", 0, exact).is_err());
+    }
+    assert!(extract(PLAIN, "", 0, exact).is_err());
+    let doc = extract(PLAIN, "opaque", -1, exact).unwrap();
+    assert_eq!(doc.extracted_text, "simple");
+    assert_eq!((doc.url.as_str(), doc.retrieved_at), ("opaque", -1));
+}
