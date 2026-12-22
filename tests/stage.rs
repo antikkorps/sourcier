@@ -122,3 +122,10 @@ fn limits() {
     assert_eq!(doc.extracted_text, "simple");
     assert_eq!((doc.url.as_str(), doc.retrieved_at), ("opaque", -1));
 }
+#[test]
+fn malformed() {
+    assert_eq!(
+        read(include_bytes!("pages/broken.html"), 20).extracted_text,
+        "first\nnext word"
+    );
+}
