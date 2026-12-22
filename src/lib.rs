@@ -1,4 +1,4 @@
-//! Extract passages from caller-supplied HTML.
+#![doc = include_str!("../README.md")]
 mod input;
 mod passages;
 mod text;

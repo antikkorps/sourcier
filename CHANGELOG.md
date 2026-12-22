@@ -4,6 +4,9 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- Try extraction on a saved HTML file with the `passages` example and
+  follow the tested Rust example in the README.
+
 - Require `Limits.tag` in bytes and return `TagTooLong` for oversized tags
   and comments, including their delimiters.
 

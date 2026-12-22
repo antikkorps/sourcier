@@ -3,8 +3,37 @@
 A *sourcier* is a dowser: someone who finds springs. This one finds sources on
 the web and returns passages with where they come from.
 
-**Early stage: nothing to use yet.** The repository starts empty on purpose;
-the first pieces arrive with their tests.
+## Use
+
+Stage 1 extracts passages from UTF-8 HTML you already have. Try the
+example with a file path and its source URL. The URL is never fetched.
+
+```bash
+cargo run --quiet --example passages -- tests/pages/body.html https://example.org/article
+```
+
+The first two lines give the title and SHA-256 of the original bytes.
+Each remaining line gives `start..end`, a tab and the passage text.
+Offsets count bytes in the extracted text, with the end excluded.
+
+In Rust, pass the retrieval time as UTC Unix seconds and choose limits
+for your input. All sizes except nesting depth are in bytes.
+
+```rust
+use sourcier::{extract, Limits};
+
+let html = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/pages/body.html"));
+let limits = Limits {
+    page: 4 * 1024 * 1024,
+    url: 8192,
+    passage: 240,
+    depth: 128,
+    tag: 1024,
+};
+let doc = extract(html, "https://example.org/article", 1_700_000_000, limits)?;
+assert_eq!(doc.passages[0].text, "Loose word now");
+# Ok::<(), sourcier::ExtractError>(())
+```
 
 ## Principles
 
