@@ -45,7 +45,7 @@ pub(super) fn validate<E>(r: &Response, left: usize) -> Result<Option<&str>, Ref
     field(r, "Content-Type")?;
     field(r, "Location")
 }
-pub(super) fn page<E>(r: &Response, cap: usize) -> Result<(), Refusal<E>> {
+pub(super) fn page<E>(r: &Response, cap: usize) -> Result<Option<&str>, Refusal<E>> {
     if r.status != 200 {
         return Err(Status(r.status));
     }
@@ -61,24 +61,28 @@ pub(super) fn page<E>(r: &Response, cap: usize) -> Result<(), Refusal<E>> {
     }
     charset(parts)
 }
-fn charset<'a, E>(parts: impl Iterator<Item = &'a str>) -> Result<(), Refusal<E>> {
-    let mut seen = false;
+fn charset<'a, E>(parts: impl Iterator<Item = &'a str>) -> Result<Option<&'a str>, Refusal<E>> {
+    let mut label = None;
     for part in parts.filter(|p| !p.trim().is_empty()) {
         let (key, value) = part.split_once('=').ok_or(InvalidHeader)?;
         if key.trim().eq_ignore_ascii_case("charset") {
-            if seen {
+            if label.is_some() {
                 return Err(InvalidHeader);
             }
-            seen = true;
-            let v = value.trim();
+            let v = value.trim_matches([' ', '\t']);
             let v = v
                 .strip_prefix('"')
                 .and_then(|s| s.strip_suffix('"'))
                 .unwrap_or(v);
-            if !v.eq_ignore_ascii_case("utf-8") && !v.eq_ignore_ascii_case("utf8") {
-                return Err(Extract(ExtractError::UnsupportedEncoding));
+            if v.is_empty()
+                || !v
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
+            {
+                return Err(InvalidHeader);
             }
+            label = Some(v);
         }
     }
-    Ok(())
+    Ok(label)
 }

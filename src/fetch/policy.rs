@@ -53,8 +53,9 @@ pub fn fetch<T: Transport>(
     }
     let u = parse(url, None, l.extract.url)?;
     let (u, r) = session.follow(u, Some(&mut chain))?;
-    headers::page(&r, l.extract.page).map_err(|e| fail(u.as_str(), e))?;
+    let charset = headers::page(&r, l.extract.page).map_err(|e| fail(u.as_str(), e))?;
     Ok(FetchedPage {
+        charset: charset.map(str::to_owned),
         url: u.into(),
         bytes: r.body,
         chain,

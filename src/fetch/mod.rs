@@ -75,6 +75,8 @@ pub trait Transport {
 /// A complete page ready for extraction.
 #[derive(Debug, PartialEq, Eq)]
 pub struct FetchedPage {
+    /// Unquoted charset token from the final HTTP response.
+    pub charset: Option<String>,
     /// Unmodified bytes.
     pub bytes: Vec<u8>,
     /// Final canonical URL.
@@ -155,8 +157,10 @@ pub fn fetch_and_extract<T: Transport>(
     f: &mut T,
 ) -> Result<Document, FetchError<T::Error>> {
     let p = fetch(url, time, l, f)?;
-    crate::extract(&p.bytes, &p.url, time, l.extract).map_err(|e| FetchError {
-        url: p.url,
-        reason: Refusal::Extract(e),
-    })
+    crate::extract_with_charset(&p.bytes, &p.url, time, l.extract, p.charset.as_deref()).map_err(
+        |e| FetchError {
+            url: p.url,
+            reason: Refusal::Extract(e),
+        },
+    )
 }
