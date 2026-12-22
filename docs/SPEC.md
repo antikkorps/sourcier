@@ -179,8 +179,13 @@ resolved a second time.
 ### Input
 
 A URL, the time, the limits (stage 1's, plus: the number of redirections,
-the size of a `robots.txt`, the ports allowed, by default 80 and 443), and a
-transport.
+the size of a `robots.txt`, and the ports allowed), and a transport.
+
+By default only `https` on port 443 is allowed. A page read over plain
+`http` can be altered on its way by anyone between the site and the reader,
+and a tool whose passages are meant to be trusted as "what the page said"
+should not read one unless its caller asked for it: `http`, and any other
+port, are allowed only when the caller's limits say so.
 
 ### Output
 
@@ -190,7 +195,8 @@ two stages and returns stage 1's document.
 
 ### Behaviour to pin down with tests
 
-1. **The URL.** Only `http` and `https`. A host is required. A URL carrying
+1. **The URL.** Only `https`, and `http` if the caller allowed it; no other
+   scheme, ever. A host is required. A URL carrying
    a user name or a password is refused. A port outside the allowed list is
    refused. The URL is parsed once, by a parser that follows the browsers'
    rules, and every decision is taken on the parsed form: `http://2130706433/`,
@@ -204,7 +210,8 @@ two stages and returns stage 1's document.
    A host that resolves to nothing is an error of its own.
 3. **Redirections.** Followed by Sourcier, never by the transport, up to the
    limit. Each hop goes through rules 1, 2 and 5 again, as if it were the
-   first. A redirection from `https` to `http` is refused. A loop is refused
+   first. A redirection from `https` to `http` is refused, even when the
+   caller allowed `http`. A loop is refused
    by the limit. A relative `Location` is resolved against the current URL;
    a missing or unparsable one is an error.
 4. **The request.** `GET` only. Headers: a `User-Agent` naming the tool, its
