@@ -1,3 +1,5 @@
+use crate::EncodingSource;
+
 // WHATWG HTML encoding prescan, restricted to complete tags in the prefix.
 // Keep byte slices: the input need not be UTF-8 or even valid in its encoding.
 type Bytes<'a> = &'a [u8];
@@ -135,6 +137,8 @@ fn xml(s: Bytes) -> Option<Bytes> {
     (!label.is_empty() && label.iter().all(|&b| b > 0x20)).then_some(label)
 }
 
-pub fn label(prefix: Bytes) -> Option<Bytes> {
-    meta(prefix).or_else(|| xml(prefix))
+pub fn label(prefix: Bytes) -> Option<(Bytes, EncodingSource)> {
+    meta(prefix)
+        .map(|label| (label, EncodingSource::Meta))
+        .or_else(|| xml(prefix).map(|label| (label, EncodingSource::Xml)))
 }

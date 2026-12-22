@@ -5,6 +5,7 @@ What a user or contributor would notice, newest first.
 ## Unreleased
 
 - Follow HTML encoding prescan rules for scripts, comments and XML declarations.
+  Report XML declarations separately as `EncodingSource::Xml`.
 
 - Read HTML in declared WHATWG encodings and report the chosen encoding
   and its source. Fetch passes the final HTTP charset to extraction.

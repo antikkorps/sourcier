@@ -38,7 +38,9 @@ fn template_other_tag_then_next_byte() {
 }
 #[test]
 fn get_xml_encoding() {
-    assert_eq!(read(include_bytes!("pages/xml.html")).extracted_text, "€");
+    let doc = read(include_bytes!("pages/xml.html"));
+    assert_eq!(doc.extracted_text, "€");
+    assert_eq!(doc.encoding.source, EncodingSource::Xml);
     for b in [
         b" <?xml encoding='latin1'?>".as_slice(),
         b"<?XML encoding='latin1'?>",
@@ -48,13 +50,13 @@ fn get_xml_encoding() {
     ] {
         assert_eq!(read(b).encoding.source, EncodingSource::Default);
     }
-    assert_eq!(
-        read(b"<?xml encoding='latin1'?><meta charset=utf8>")
-            .encoding
-            .name,
-        "UTF-8"
-    );
-    assert_eq!(read(b"<?xml encoding='utf-16'?>ok").extracted_text, "ok");
+    let meta = read(b"<?xml encoding='latin1'?><meta charset=utf8>");
+    assert_eq!(meta.encoding.name, "UTF-8");
+    assert_eq!(meta.encoding.source, EncodingSource::Meta);
+    let xml = read(b"<?xml encoding='utf-16'?>ok");
+    assert_eq!(xml.extracted_text, "ok");
+    assert_eq!(xml.encoding.name, "UTF-8");
+    assert_eq!(xml.encoding.source, EncodingSource::Xml);
 }
 #[test]
 fn prescan_for_utf16_xml_declarations() {
@@ -64,7 +66,7 @@ fn prescan_for_utf16_xml_declarations() {
     ] {
         let doc = read(b);
         assert_eq!(doc.encoding.name, name);
-        assert_eq!(doc.encoding.source, EncodingSource::Meta);
+        assert_eq!(doc.encoding.source, EncodingSource::Xml);
         assert_eq!(doc.extracted_text, "A");
     }
 }

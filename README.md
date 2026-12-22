@@ -22,7 +22,7 @@ then UTF-8. Sourcier uses WHATWG labels and rejects unsupported labels and
 malformed sequences. The HTML prescan skips comments and sees declarations
 inside scripts and templates. It checks UTF-16 XML prefixes before meta and
 uses a leading XML encoding declaration as a fallback. Both XML cases are
-reported as `EncodingSource::Meta`. During decoding and parsing the first
+reported as `EncodingSource::Xml`. During decoding and parsing the first
 error in reading order wins, so a depth violation precedes a malformed tail.
 Use `extract_with_charset(html, url, time, limits, Some("latin1"))` for an
 unquoted HTTP label, or `extract` when you have only the bytes.
