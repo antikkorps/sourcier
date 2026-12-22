@@ -28,7 +28,7 @@ fn flow() {
 #[test]
 fn sections() {
     let doc = document(include_bytes!("pages/sections.html"));
-    let labels: Vec<_> = (1..=23).map(|n| n.to_string()).collect();
+    let labels: Vec<_> = (1..=41).map(|n| n.to_string()).collect();
     assert_eq!(doc.extracted_text, labels.join("\n"));
 }
 

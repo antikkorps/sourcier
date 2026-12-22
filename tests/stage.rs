@@ -97,8 +97,8 @@ fn encoding() {
 }
 #[test]
 fn limits() {
-    let exact = Limits { page: 6, ..LIMITS };
     use ExtractError::*;
+    let exact = Limits { page: 6, ..LIMITS };
     let error = |limits| extract(PLAIN, "opaque", 0, limits).unwrap_err();
     assert_eq!(error(Limits { page: 5, ..exact }), PageTooLarge);
     assert_eq!(error(Limits { url: 5, ..exact }), UrlTooLong);
