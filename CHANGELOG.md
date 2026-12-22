@@ -4,6 +4,9 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- Require `Limits.tag` in bytes and return `TagTooLong` for oversized tags
+  and comments, including their delimiters.
+
 - Extract ordered UTF-8 passages, byte offsets and source metadata from HTML
   with byte limits and a SHA-256 fingerprint.
 - Separate structural blocks, skip embedded content and form controls, and
