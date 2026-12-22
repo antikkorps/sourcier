@@ -4,6 +4,9 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- Add the optional `cli` feature with `sourcier extract` and `sourcier fetch`
+  and the reconstructible [sourcier-v1 JSON Lines format](docs/OUTPUT.md).
+
 - Split oversized plain text and HTML `pre` lines at sentence or word
   boundaries when possible. Keep excess indentation in the extracted text
   without emitting whitespace-only passages.

@@ -20,6 +20,7 @@ name = "passages"
 test = true
 
 [features]
+cli = ["net"]
 net = ["dep:ureq", "dep:rustls", "dep:webpki-roots"]
 [dependencies.ureq]
 version = "=3.6.0"
@@ -39,3 +40,11 @@ optional = true
 name = "fetch"
 required-features = ["net"]
 test = false
+
+[[bin]]
+name = "sourcier"
+path = "src/bin/sourcier/main.rs"
+required-features = ["cli"]
+
+[dev-dependencies]
+serde_json = "1"
