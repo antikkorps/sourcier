@@ -1,0 +1,4 @@
+# Pinned so formatting and clippy lints match between machines and CI.
+[toolchain]
+channel = "1.95.0"
+components = ["rustfmt", "clippy"]
