@@ -130,4 +130,5 @@ fn seed_budget() {
         (r.attempts, r.documents, r.failures, s.begins),
         (1, 1, 0, 1)
     );
+    assert_eq!((r.scheme, r.port, r.invalid_url), (1, 1, 1));
 }
