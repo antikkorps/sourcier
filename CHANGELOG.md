@@ -4,6 +4,9 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- Fetch pages through a caller-supplied transport with address checks,
+  redirects, robots rules and response limits using `fetch` or `fetch_and_extract`.
+
 - Try extraction on a saved HTML file with the `passages` example and
   follow the tested Rust example in the README.
 
