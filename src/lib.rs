@@ -1,4 +1,7 @@
 //! Extract passages from caller-supplied HTML.
+mod text;
+mod tree;
+use html5ever::{parse_document, tendril::TendrilSink};
 
 /// Inclusive byte limits.
 #[derive(Clone, Copy, Debug)]
@@ -45,16 +48,18 @@ pub enum ExtractError {}
 
 /// Extract a document from raw HTML without fetching its URL.
 pub fn extract(
-    _html: &[u8],
+    html: &[u8],
     url: &str,
     retrieved_at: i64,
     _limits: Limits,
 ) -> Result<Document, ExtractError> {
+    let nodes = parse_document(tree::Tree::new(), Default::default())
+        .one(String::from_utf8_lossy(html).as_ref());
     Ok(Document {
         url: url.into(),
         retrieved_at,
         title: String::new(),
-        extracted_text: String::new(),
+        extracted_text: text::body(&nodes),
         page_sha256: String::new(),
         passages: Vec::new(),
     })

@@ -1,0 +1,43 @@
+use crate::tree::Node;
+
+impl Node {
+    fn tag(&self) -> &str {
+        self.name.as_ref().map_or("", |name| name.local.as_ref())
+    }
+}
+
+fn flush(block: &mut String, blocks: &mut Vec<String>) {
+    let text = block.split_whitespace().collect::<Vec<_>>().join(" ");
+    if !text.is_empty() {
+        blocks.push(text);
+    }
+    block.clear();
+}
+
+pub fn body(nodes: &[Node]) -> String {
+    let Some(root) = nodes.iter().position(|n| n.tag() == "body") else {
+        return String::new();
+    };
+    let mut stack = vec![Some(root)];
+    let mut blocks = Vec::new();
+    let mut block = String::new();
+    while let Some(next) = stack.pop() {
+        let Some(id) = next else {
+            flush(&mut block, &mut blocks);
+            continue;
+        };
+        let node = &nodes[id];
+        match node.tag() {
+            "head" | "script" | "style" | "noscript" | "template" => continue,
+            "br" => block.push(' '),
+            "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "li" | "th" | "td" | "blockquote" => {
+                flush(&mut block, &mut blocks);
+                stack.push(None);
+            }
+            _ => block.push_str(&node.text),
+        }
+        stack.extend(node.children.iter().rev().copied().map(Some));
+    }
+    flush(&mut block, &mut blocks);
+    blocks.join("\n")
+}
