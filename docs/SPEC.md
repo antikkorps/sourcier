@@ -578,7 +578,7 @@ with spaces, one wrapped in highlighter spans line by line, a `pre` inside
 a list item and inside a table cell, nested `pre`, a `pre` never closed, a
 one-megabyte line, and a block of only line ends.
 
-## Stage 3b — plain text (current)
+## Stage 3b — plain text (done)
 
 A page served as `text/plain` gives passages too.
 
@@ -610,7 +610,7 @@ Done when each behaviour has its tests, written first, and the report under
 no blank line at all, one of only blank lines, Windows and old Mac line
 ends, and a 3 MiB single line.
 
-## The command line (after 3b)
+## The command line (current)
 
 Until now Sourcier is a library. A program gives its passages to callers
 written in any language: this is how another tool takes them in.
@@ -623,19 +623,27 @@ written in any language: this is how another tool takes them in.
 2. **Output.** JSON Lines on standard output, UTF-8, one object per line:
    first the document (`"type":"document"`: the URL, the chain of URLs gone
    through, the title, `retrieved_at`, `page_sha256`, the encoding and what
-   decided it, the kind), then one line per passage (`"type":"passage"`:
-   `start`, `end`, `text`, and whether it is preformatted), in the order of
-   the page. Every line carries
-   `"schema":"sourcier-v1"`. The extracted text is not printed whole: the
-   passages and their offsets give it back.
+   decided it, the kind, and the length of the extracted text in bytes),
+   then one line per passage (`"type":"passage"`: `start`, `end`, `before`,
+   `text`, and whether it is preformatted), in the order of the page. Every
+   line carries `"schema":"sourcier-v1"`. `before` holds the characters of
+   the extracted text between the previous passage and this one (a space
+   at a cut, a line end between blocks): a caller tells a cut from a new
+   block, and every `before` and `text` put end to end give the extracted
+   text back, which is not printed otherwise.
 3. **A format that is kept.** The fields and their order are fixed and
    written in `docs/OUTPUT.md` with an example. Changing them means a new
    schema name, never a silent edit. The same input gives the same bytes on
    output; a test compares them to a file kept in the repository.
-4. **Errors.** Nothing on standard output when the command fails: no
-   partial result. A sentence on standard error, and an exit code that
-   tells apart a wrong use of the command (2), a page refused by a rule
-   (3), and a failure of the network (4).
+4. **Errors.** Everything is computed before the first byte is written,
+   so nothing reaches standard output when the page fails: no partial
+   result. A sentence on standard error, free of control characters
+   whatever the URL holds, and an exit code that tells apart a wrong use
+   of the command (2), a page that was not accepted (3: a rule refused it,
+   or what came back is not a page Sourcier reads), a failure of the
+   network (4), and anything else local (1: a file that cannot be read,
+   the clock, a write that fails). A closed output pipe ends the program
+   with code 1 and no message.
 5. **Limits.** Every limit of the library has an option and a default
    written in `docs/OUTPUT.md`; the defaults are the ones real pages
    pass: of fifteen documentation and reference pages read on 2026-12-22, a
