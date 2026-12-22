@@ -139,3 +139,13 @@ fn errors() {
     let r = request(listen().local_addr().unwrap());
     assert_eq!(NetTransport::new(SECOND).get(r).unwrap_err(), Connection);
 }
+
+#[test]
+fn across_calls() {
+    let mut t = NetTransport::new(Duration::from_millis(120));
+    t.resolve("127.0.0.1").unwrap();
+    let mut r = serve(|_s| thread::sleep(SECOND));
+    r.scheme = "https".into();
+    assert_eq!(t.get(r).unwrap_err(), BudgetExpired);
+    assert_eq!(t.resolve("127.0.0.1"), Err(BudgetExpired));
+}

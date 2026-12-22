@@ -93,3 +93,43 @@ fn stop() {
         assert_eq!(got.cut, end.starts_with('4'));
     }
 }
+
+#[test]
+fn hostile() {
+    let interim = "HTTP/1.1 103 Early Hints\r\n\r\n".repeat(3000);
+    assert_eq!(
+        read(interim.as_bytes(), 65536).unwrap_err(),
+        HeadersTooLarge
+    );
+    for size in [8192, 16384, 32768] {
+        let msg = format!("HTTP/1.1 200 OK\r\nX: {}\r\n\r\nok", "a".repeat(size));
+        let r = read(msg.as_bytes(), 65536).unwrap();
+        assert_eq!(r.headers[0].1.len(), size);
+        assert_eq!(r.body, b"ok");
+    }
+    let same = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Length: 2\r\n\r\nok";
+    assert_eq!(read(same, 999).unwrap().headers.len(), 2);
+    for data in [
+        "1;=x\r\na\r\n0\r\n",
+        "1;x=\"broken\r\na\r\n0\r\n",
+        "1\r\na!\n0\r\n",
+    ] {
+        let s = format!("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{data}");
+        assert_eq!(read(s.as_bytes(), 999).unwrap_err(), InvalidHttp);
+    }
+}
+#[test]
+fn no_automatic_headers() {
+    let l = listen();
+    let mut r = request(l.local_addr().unwrap());
+    r.headers = [("X-A", "a"), ("X-B", "b"), ("X-C", "c")];
+    let h = thread::spawn(move || {
+        let (mut s, _) = l.accept().unwrap();
+        let b = receive(&mut s);
+        s.write_all(b"HTTP/1.1 404 Missing\r\nContent-Length: 0\r\n\r\n")
+            .unwrap();
+        b
+    });
+    assert_eq!(NetTransport::new(SECOND).get(r).unwrap().status, 404);
+    assert_eq!(h.join().unwrap().split(|b| *b == b'\n').count(), 7);
+}
