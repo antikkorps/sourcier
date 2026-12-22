@@ -92,7 +92,7 @@ fn bounds() {
     let b = b"<a href=x> </a><a href='mailto:a'>a</a><a href='mailto:a'>b</a>";
     for (links, e) in [
         (0, ExtractError::InvalidLimits),
-        (1, ExtractError::TooManyLinks),
+        (1, ExtractError::TooManyLinks(LinkLimit::Count)),
     ] {
         assert_eq!(extract(b, PAGE, 0, Limits { links, ..L }).unwrap_err(), e);
     }
@@ -135,7 +135,10 @@ fn indexes() {
         let html = "<li><a href='entry'>entry</a></li>".repeat(size);
         let result = extract(html.as_bytes(), PAGE, 0, Limits { passage: 240, ..L });
         if size > L.links {
-            assert_eq!(result.unwrap_err(), ExtractError::TooManyLinks);
+            assert_eq!(
+                result.unwrap_err(),
+                ExtractError::TooManyLinks(LinkLimit::Count)
+            );
         } else {
             let d = result.unwrap();
             assert_eq!(d.links.len(), size);
@@ -150,4 +153,38 @@ fn limit_counts_only_words() {
     let d = extract(html.as_bytes(), PAGE, 0, Limits { links: 1, ..L }).unwrap();
     assert_eq!(d.links.len(), 1);
     assert_eq!(d.links[0].text, "X");
+}
+
+#[test]
+fn combined_addresses() {
+    let source = format!("https://e.test/{}/p", "a".repeat(80));
+    let html =
+        "<a href='é#f'>A</a><a href='é'>B</a><a href='mailto:x'>C</a><a href='toolong'>D</a>";
+    let url = source.len() - 1 + "%C3%A9".len();
+    let run = |page| extract(html.as_bytes(), &source, 0, Limits { page, url, ..L });
+    for page in [2 * url + 1, 2 * url] {
+        let d = run(page).unwrap();
+        assert_eq!(d.links.len(), 2);
+        assert_eq!(d.links_too_long, 1);
+    }
+    let error = run(2 * url - 1).expect_err("one byte over must fail");
+    assert_eq!(error, ExtractError::TooManyLinks(LinkLimit::UrlBytes));
+    assert_eq!(
+        error.to_string(),
+        "combined link URLs exceed the page byte limit"
+    );
+}
+
+#[test]
+fn long_base_exhausts_the_page_budget() {
+    let base = format!("https://e.test/{}/", "x".repeat(5984));
+    let html = format!("<base href='{base}'>{}", "<a href=x>X</a>".repeat(8000));
+    let result = extract(html.as_bytes(), PAGE, 0, Limits { url: 8192, ..L });
+    let Err(error) = result else {
+        panic!("8,000 expanded URLs must exceed 4 MiB")
+    };
+    assert_eq!(
+        error.to_string(),
+        "combined link URLs exceed the page byte limit"
+    );
 }

@@ -114,7 +114,7 @@ No settings come from configuration files or environment variables.
 
 | Option | Default | Meaning and source |
 | --- | ---: | --- |
-| `--page-bytes` | 4194304 | Raw input, from examples/fetch.rs. Decoding can triple this. |
+| `--page-bytes` | 4194304 | Raw input and, separately, total link URL bytes. The default comes from examples/fetch.rs. Decoding can triple the input size. |
 | `--url-bytes` | 8192 | URL length, from the fetch example |
 | `--passage-bytes` | 240 | UTF-8 length, at least 4, from the fetch example |
 | `--depth` | 128 | HTML element nesting including implicit elements, from the fetch example |
@@ -123,8 +123,12 @@ No settings come from configuration files or environment variables.
 
 The default accommodates the largest of the 2,500, 5,000 and 10,000-entry
 synthetic indexes in `tests/links.rs`. Entry 10,001 fails the page (exit 3).
-Repeated long bases can expand the output considerably. With both defaults,
-destination strings alone can total 81,920,000 bytes.
+
+Each reported URL also counts toward a separate total capped at
+`--page-bytes`. Count the serialized URL after resolution and fragment
+removal, once per occurrence. Skipped URLs contribute nothing. An exact
+fit succeeds. The first overflow stops resolution and fails the page
+with exit 3 and empty stdout. The error names the limit exceeded.
 
 Depth, tag and link limits must be valid even for text, where they do not apply.
 The following options apply only to `fetch`.

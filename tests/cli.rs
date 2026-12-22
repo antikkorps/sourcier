@@ -176,13 +176,14 @@ fn link_lines() {
 fn link_limit() {
     let path = "tests/pages/limit-links.html";
     for (value, code) in [("0", 2), ("1", 3)] {
-        failure(
-            extract(path, "u")
-                .args(["--links", value])
-                .output()
-                .unwrap(),
-            code,
-        );
+        let out = extract(path, "u")
+            .args(["--links", value])
+            .output()
+            .unwrap();
+        if code == 3 {
+            assert!(String::from_utf8_lossy(&out.stderr).contains("link count limit"));
+        }
+        failure(out, code);
     }
     let out = extract(path, "u")
         .args(["--links", "2", "--url-bytes", "8"])
@@ -192,4 +193,15 @@ fn link_limit() {
     let s = String::from_utf8(out.stdout).unwrap();
     assert!(s.contains(r#""links_too_long":1"#));
     assert_eq!(s.lines().count(), 2);
+}
+
+#[test]
+fn combined_address_failure_has_no_output() {
+    let source = format!("https://e.test/{}/dir/p", "a".repeat(100));
+    let out = extract("tests/pages/bases.html", &source)
+        .args(["--page-bytes", "140"])
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&out.stderr).contains("combined link URLs"));
+    failure(out, 3);
 }

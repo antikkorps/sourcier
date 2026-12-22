@@ -15,7 +15,8 @@ use sha2::{Digest, Sha256};
 /// Inclusive input and passage limits.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
-    /// Maximum raw page length in bytes. Decoded UTF-8 can occupy up to three times this size.
+    /// Separate byte ceiling for the raw page and for all reported link URLs combined.
+    /// Decoded UTF-8 can occupy up to three times this size.
     pub page: usize,
     /// Maximum URL length.
     pub url: usize,
@@ -91,6 +92,15 @@ pub struct Passage {
     pub text: String,
 }
 
+/// Which link limit the page exceeded.
+#[derive(Debug, PartialEq, Eq)]
+pub enum LinkLimit {
+    /// Number of text-bearing anchors before filtering.
+    Count,
+    /// Total serialized bytes of the reported URLs.
+    UrlBytes,
+}
+
 /// Reason extraction failed.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ExtractError {
@@ -106,8 +116,8 @@ pub enum ExtractError {
     TooDeep,
     /// A tag or comment exceeds its byte limit.
     TagTooLong,
-    /// Too many text-bearing anchors.
-    TooManyLinks,
+    /// The anchor count or combined URL size exceeded its limit.
+    TooManyLinks(LinkLimit),
     /// Empty input or embedded NUL.
     InvalidPage,
     /// The winning label is unknown or forbidden.
@@ -191,7 +201,10 @@ impl std::fmt::Display for ExtractError {
             Self::PageTooLarge => "page exceeds the byte limit",
             Self::TooDeep => "element nesting exceeds the depth limit",
             Self::TagTooLong => "tag or comment exceeds the byte limit",
-            Self::TooManyLinks => "page exceeds the link limit",
+            Self::TooManyLinks(LinkLimit::Count) => "page exceeds the link count limit",
+            Self::TooManyLinks(LinkLimit::UrlBytes) => {
+                "combined link URLs exceed the page byte limit"
+            }
             Self::InvalidPage => "empty page or embedded NUL",
             Self::UnsupportedEncoding => "unknown or forbidden encoding",
             Self::InvalidUtf8 => "invalid UTF-8 byte sequence",

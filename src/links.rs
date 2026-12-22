@@ -1,4 +1,4 @@
-use crate::{ExtractError, Limits, Link, text::EXCLUDED, tree::Node};
+use crate::{ExtractError, Limits, Link, LinkLimit, text::EXCLUDED, tree::Node};
 use encoding_rs::Encoding;
 use html5ever::{Attribute, QualName, ns};
 use url::Url;
@@ -134,7 +134,7 @@ fn spans<'a>(nodes: &'a [Node], text: &str, limit: usize) -> Result<Vec<Span<'a>
             }
             Event::Text(count) => {
                 if found.len() > limit {
-                    return Err(ExtractError::TooManyLinks);
+                    return Err(ExtractError::TooManyLinks(LinkLimit::Count));
                 }
                 if let Some((pos, c)) = chars.nth(count - 1) {
                     end = pos + c.len_utf8();
@@ -168,18 +168,28 @@ pub(crate) fn read(
         .and_then(|s| resolve(page.as_ref(), s, codec))
         .filter(|u| !matches!(u.scheme(), "javascript" | "data"));
     let reference = base.as_ref().or(page.as_ref());
+    let resolved = anchors.into_iter().filter_map(|span| {
+        let url = resolve(reference, &span.target.href, codec)?;
+        eligible(&url, page.as_ref()).then_some((span, url))
+    });
+    collect(resolved, text, limits)
+}
+
+fn collect<'a>(
+    resolved: impl Iterator<Item = (Span<'a>, Url)>,
+    text: &str,
+    limits: Limits,
+) -> Result<(Vec<Link>, usize), ExtractError> {
     let mut links = vec![];
     let mut skipped = 0;
-    for span in anchors {
-        let Some(url) = resolve(reference, &span.target.href, codec) else {
-            continue;
-        };
-        if !eligible(&url, page.as_ref()) {
-            continue;
-        }
+    let mut remaining = limits.page;
+    for (span, url) in resolved {
         if url.as_str().len() > limits.url {
             skipped += 1;
         } else {
+            remaining = remaining
+                .checked_sub(url.as_str().len())
+                .ok_or(ExtractError::TooManyLinks(LinkLimit::UrlBytes))?;
             links.push(span.link(&url, text));
         }
     }
@@ -199,3 +209,6 @@ impl Span<'_> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
