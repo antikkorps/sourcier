@@ -559,7 +559,10 @@ is the program), and a caller can no longer tell a sample from a sentence.
    three lines). A `pre` holding only whitespace gives no passage.
 3. **Split at line ends.** A preformatted block longer than the passage
    limit is split between two lines; a single line longer than the limit is
-   split as a long word is in stage 1, its last piece staying on its own.
+   split as a block of prose is in stage 1 (at a sentence end where
+   possible, otherwise at a space, inside a word only when one word is
+   over the limit): most over-long lines are prose, a Markdown paragraph
+   for one. Its last piece stays on its own.
    No line is cut when it fits. A passage never starts or ends with a line
    end, and none is empty: blank lines at a cut stay in the extracted text
    between two passages.
