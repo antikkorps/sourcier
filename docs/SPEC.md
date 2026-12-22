@@ -547,15 +547,22 @@ is the program), and a caller can no longer tell a sample from a sentence.
 1. **Whitespace is kept inside `pre`.** Spaces, tabs and line ends are
    given as written, `<br>` being a line end. Line ends are normalised to
    one line feed. As HTML says, a line end right after the opening tag is
-   not part of the text. Empty lines at the start and at the end of the
-   block, and spaces at the end of a line, are removed; nothing else is.
+   not part of the text. Spaces and tabs at the end of a line, and the
+   lines left empty at the start and at the end of the block, are removed;
+   nothing else is. Only `pre` is preformatted: not the obsolete elements
+   that behaved like it, nor what a style sheet would make so.
 2. **Still one block.** A `pre` gives its text once, in document order,
    like any block; inline elements inside it (the `span` a highlighter
-   adds, `code`) add and remove nothing. A `pre` holding only whitespace
-   gives no passage.
+   adds, `code`) add and remove nothing. A block element inside it does not
+   open a block of its own: its boundary becomes one line end where one is
+   needed to keep two texts apart (`<pre>A<pre>B</pre>C</pre>` reads as
+   three lines). A `pre` holding only whitespace gives no passage.
 3. **Split at line ends.** A preformatted block longer than the passage
    limit is split between two lines; a single line longer than the limit is
-   split as a long word is in stage 1. No line is cut when it fits.
+   split as a long word is in stage 1, its last piece staying on its own.
+   No line is cut when it fits. A passage never starts or ends with a line
+   end, and none is empty: blank lines at a cut stay in the extracted text
+   between two passages.
 4. **Reported.** A passage says whether it is preformatted. Blocks are
    still separated by one newline in the extracted text, so the offsets,
    not the newlines, tell where a passage ends; rule 4 of stage 1 holds.
