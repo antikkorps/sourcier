@@ -458,7 +458,7 @@ contradictory in one group, a signal in the group of a listed agent only,
 odd case and spacing, and the cost on a `robots.txt` with thousands of
 groups.
 
-## Stage 3a — pages that are not UTF-8 (current)
+## Stage 3a — pages that are not UTF-8 (done)
 
 Until now a page that declares another encoding is refused. A large part of
 the older web is written in one: this stage reads them, and changes nothing
@@ -537,7 +537,7 @@ odd case or spacing, UTF-7 and the replacement encodings, a page that
 switches to malformed bytes halfway, and a UTF-16 page with and without its
 mark.
 
-## Preformatted text (after 3a)
+## Preformatted text (done)
 
 Found by reading real documentation pages: a code sample comes out on one
 line, its line ends and its indentation collapsed like any other
@@ -575,21 +575,30 @@ with spaces, one wrapped in highlighter spans line by line, a `pre` inside
 a list item and inside a table cell, nested `pre`, a `pre` never closed, a
 one-megabyte line, and a block of only line ends.
 
-## Stage 3b — plain text (after 3a)
+## Stage 3b — plain text (current)
 
 A page served as `text/plain` gives passages too.
 
 1. **Fetching.** `text/plain` is accepted beside the two HTML types; the
-   `Accept` header asks for both, HTML first.
-2. **Encoding.** As stage 3a, without the `meta` step: a text has none.
-3. **Text and passages.** Nothing is parsed: `<b>` in a text file is the
-   four characters. The extracted text is the text, with runs of whitespace
-   collapsed to one space inside a paragraph and paragraphs separated by one
-   newline. A paragraph ends at a blank line. Each paragraph is a passage,
-   split by the passage limit as in stage 1. The title is empty.
-4. **Limits and errors.** The page limit, a NUL byte and an empty page as
-   in stage 1. The depth and tag limits do not apply.
-5. **The kind is reported.** The document says whether it was read as HTML
+   `Accept` header asks for both and says which is preferred:
+   `text/html, text/plain;q=0.9`. Other text types stay refused.
+2. **Encoding.** As stage 3a, without the `meta` and XML steps: a text has
+   none.
+3. **A text keeps its lines.** Nothing is parsed: `<b>` in a text file is
+   the four characters. Line ends (CRLF, a lone CR, LF) become one line
+   feed; spaces and tabs at the end of a line are removed; everything else
+   in a line is kept as written, indentation included. A source file or a
+   table served as text must not come out on one line.
+4. **Paragraphs and passages.** A paragraph ends at a blank line, one that
+   is empty or holds only whitespace; a run of blank lines counts as one.
+   Paragraphs are separated by one newline in the extracted text, as
+   blocks are. Each paragraph is a preformatted block: its passages say so
+   and are split by the rules of "Preformatted text". The title is empty.
+5. **Limits and errors.** The page limit, a NUL character and an empty page
+   as in stage 1. A text of only blank lines gives no passage and no
+   error. A zero limit is invalid whatever the kind; the depth and tag
+   limits are not applied to a text.
+6. **The kind is reported.** The document says whether it was read as HTML
    or as text. Without a `Content-Type` (a caller that has only bytes), the
    caller says which; nothing is guessed from the bytes.
 
