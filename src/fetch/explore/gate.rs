@@ -25,6 +25,7 @@ pub(super) struct State {
     pub allowed: Option<BTreeSet<String>>,
     pub visited: BTreeSet<String>,
     pub touched: Vec<String>,
+    pub retired: Vec<String>,
     pub chain: BTreeSet<String>,
     pub maps: VecDeque<Url>,
     pub known: BTreeSet<String>,
@@ -101,6 +102,7 @@ impl<T: ExploreTransport> policy::Gate<T> for Guard<'_> {
                     p.delay = p.delay.max(d);
                 }
                 Err(why) => {
+                    s.retired.push(h.to_owned());
                     s.report.stopped.insert(h.into(), why);
                     return Err(Refusal::Exploration(Restriction::Stopped(why)));
                 }
@@ -135,6 +137,7 @@ impl<T: ExploreTransport> policy::Gate<T> for Guard<'_> {
         p.last = Some(now);
         let response = t.get(req).map_err(Refusal::Get)?;
         if matches!(response.status, 429 | 503) {
+            s.retired.push(h.to_owned());
             s.report.stopped.insert(h, Stop::Status(response.status));
             return Err(Refusal::Status(response.status));
         }

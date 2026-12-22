@@ -42,7 +42,7 @@ impl ExploreOptions {
             fetch,
             scope: Scope::Seeds,
             pages,
-            per_host: pages,
+            per_host: usize::MAX,
             pending: pages.saturating_mul(10),
             depth: usize::MAX,
             budget,
@@ -93,6 +93,9 @@ pub enum Event<E> {
     Failure(FetchError<E>),
 }
 pub struct Candidate {
+    key: String,
+    host: String,
+    overlong: bool,
     pub id: usize,
     pub url: String,
     pub depth: usize,
@@ -109,5 +112,6 @@ pub enum Restriction {
 mod driver;
 mod gate;
 pub use driver::*;
+mod queue;
 mod sitemap;
 mod xml;
