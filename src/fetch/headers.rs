@@ -12,10 +12,13 @@ fn field<'a, E>(r: &'a Response, key: &str) -> Result<Option<&'a str>, Refusal<E
     let Some((_, bytes)) = fields.next() else {
         return Ok(None);
     };
+    if bytes.iter().any(|&b| b.is_ascii_control() && b != 9) {
+        return Err(InvalidHeader);
+    }
     let value = std::str::from_utf8(bytes)
         .map_err(|_| InvalidHeader)?
         .trim_matches([' ', '\t']);
-    if fields.next().is_some() || value.contains(',') {
+    if fields.next().is_some() || (key != "Location" && value.contains(',')) {
         return Err(InvalidHeader);
     }
     Ok(Some(value))
@@ -25,12 +28,6 @@ fn bounds<E>(r: &Response, mut left: usize) -> Result<(), Refusal<E>> {
         for size in [name.len(), value.len(), 4] {
             left = left.checked_sub(size).ok_or(HeadersTooLarge)?;
         }
-        if name.is_empty()
-            || name.bytes().any(|b| !b.is_ascii_graphic() || b == b':')
-            || value.iter().any(|&b| b.is_ascii_control() && b != 9)
-        {
-            return Err(InvalidHeader);
-        }
     }
     Ok(())
 }
@@ -39,14 +36,12 @@ pub(super) fn validate<E>(r: &Response, left: usize) -> Result<Option<&str>, Ref
     if field(r, "Content-Encoding")?.is_some_and(|v| !v.eq_ignore_ascii_case("identity")) {
         return Err(Encoding);
     }
+    let transfer = field(r, "Transfer-Encoding")?;
     if let Some(len) = field(r, "Content-Length")?
-        && (len.is_empty()
-            || !len.bytes().all(|b| b.is_ascii_digit())
-            || field(r, "Transfer-Encoding")?.is_some())
+        && (len.is_empty() || !len.bytes().all(|b| b.is_ascii_digit()) || transfer.is_some())
     {
         return Err(InvalidHeader);
     }
-    unique(r)?;
     field(r, "Content-Type")?;
     field(r, "Location")
 }
@@ -68,7 +63,7 @@ pub(super) fn page<E>(r: &Response, cap: usize) -> Result<(), Refusal<E>> {
 }
 fn charset<'a, E>(parts: impl Iterator<Item = &'a str>) -> Result<(), Refusal<E>> {
     let mut seen = false;
-    for part in parts {
+    for part in parts.filter(|p| !p.trim().is_empty()) {
         let (key, value) = part.split_once('=').ok_or(InvalidHeader)?;
         if key.trim().eq_ignore_ascii_case("charset") {
             if seen {
@@ -83,32 +78,6 @@ fn charset<'a, E>(parts: impl Iterator<Item = &'a str>) -> Result<(), Refusal<E>
             if !v.eq_ignore_ascii_case("utf-8") && !v.eq_ignore_ascii_case("utf8") {
                 return Err(Extract(ExtractError::UnsupportedEncoding));
             }
-        }
-    }
-    Ok(())
-}
-
-fn unique<E>(r: &Response) -> Result<(), Refusal<E>> {
-    for key in [
-        "Date",
-        "Expires",
-        "Last-Modified",
-        "ETag",
-        "Retry-After",
-        "Content-Location",
-        "Server",
-        "Age",
-        "Content-Range",
-        "Content-Disposition",
-        "Strict-Transport-Security",
-    ] {
-        if r.headers
-            .iter()
-            .filter(|(k, _)| k.eq_ignore_ascii_case(key))
-            .nth(1)
-            .is_some()
-        {
-            return Err(InvalidHeader);
         }
     }
     Ok(())
