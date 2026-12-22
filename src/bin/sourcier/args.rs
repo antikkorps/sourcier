@@ -43,6 +43,7 @@ fn collect(mut args: impl Iterator<Item = OsString>) -> Option<(OsString, Option
     }
     Some((operand?, options))
 }
+
 fn number(opts: &mut Options, key: &str, default: usize, min: usize) -> Option<usize> {
     let Some(raw) = opts.remove(key) else {
         return Some(default);
@@ -53,6 +54,7 @@ fn number(opts: &mut Options, key: &str, default: usize, min: usize) -> Option<u
     let n = raw.parse().ok()?;
     (n >= min).then_some(n)
 }
+
 fn pair(s: &str) -> Option<(String, u16)> {
     let (scheme, port) = s.split_once(':')?;
     if !matches!(scheme, "http" | "https") || !port.bytes().all(|b| b.is_ascii_digit()) {
@@ -61,6 +63,7 @@ fn pair(s: &str) -> Option<(String, u16)> {
     let port = port.parse().ok()?;
     (port != 0).then(|| (scheme.into(), port))
 }
+
 fn network(opts: &mut Options, l: &mut FetchLimits) -> Option<Duration> {
     l.redirects = number(opts, "--redirects", l.redirects, 0)?;
     l.robots = number(opts, "--robots-bytes", l.robots, 512000)?;
@@ -73,6 +76,7 @@ fn network(opts: &mut Options, l: &mut FetchLimits) -> Option<Duration> {
         number(opts, "--timeout-seconds", 15, 1)? as u64,
     ))
 }
+
 fn limits(o: &mut Options) -> Option<Limits> {
     Some(Limits {
         page: number(o, "--page-bytes", 4194304, 1)?,
@@ -82,6 +86,7 @@ fn limits(o: &mut Options) -> Option<Limits> {
         tag: number(o, "--tag-bytes", 16384, 1)?,
     })
 }
+
 pub fn parse(mut args: impl Iterator<Item = OsString>) -> Option<Args> {
     let cmd = args.next()?;
     let (operand, mut o) = collect(args)?;
@@ -91,19 +96,7 @@ pub fn parse(mut args: impl Iterator<Item = OsString>) -> Option<Args> {
         None => None,
     };
     let parsed = if cmd == "extract" {
-        let kind = match o.remove("--kind").as_deref() {
-            None | Some("html") => PageKind::Html,
-            Some("text") => PageKind::Text,
-            _ => return None,
-        };
-        let url = o.remove("--url").filter(|s| !s.is_empty())?;
-        Args::Extract {
-            path: operand.into(),
-            url,
-            kind,
-            time: time?,
-            limits: bounds,
-        }
+        local(operand, &mut o, time?, bounds)?
     } else if cmd == "fetch" && !operand.is_empty() {
         let mut limits = FetchLimits::new(bounds, 5);
         let timeout = network(&mut o, &mut limits)?;
@@ -117,4 +110,20 @@ pub fn parse(mut args: impl Iterator<Item = OsString>) -> Option<Args> {
         return None;
     };
     o.is_empty().then_some(parsed)
+}
+
+fn local(operand: OsString, o: &mut Options, time: i64, bounds: Limits) -> Option<Args> {
+    let kind = match o.remove("--kind").as_deref() {
+        None | Some("html") => PageKind::Html,
+        Some("text") => PageKind::Text,
+        _ => return None,
+    };
+    let url = o.remove("--url").filter(|s| !s.is_empty())?;
+    Some(Args::Extract {
+        path: operand.into(),
+        url,
+        kind,
+        time,
+        limits: bounds,
+    })
 }

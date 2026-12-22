@@ -8,11 +8,13 @@ const FILE: &str = "tests/pages/demo.html";
 fn run(args: &[&str]) -> Output {
     Command::new(BIN).args(args).output().unwrap()
 }
+
 fn extract(path: &str, url: &str) -> Command {
     let mut c = Command::new(BIN);
     c.args(["extract", path, "--url", url, "--time", "1700000000"]);
     c
 }
+
 #[test]
 fn golden() {
     for _ in 0..2 {
@@ -24,6 +26,7 @@ fn golden() {
         );
     }
 }
+
 #[test]
 fn reconstruct_every_page() {
     let limits = sourcier::Limits {
@@ -43,6 +46,7 @@ fn reconstruct_every_page() {
         }
     }
 }
+
 fn rebuild(mut cmd: Command) -> String {
     let mut child = cmd.stdout(Stdio::piped()).spawn().unwrap();
     let out = Command::new("python3")
@@ -58,6 +62,7 @@ fn rebuild(mut cmd: Command) -> String {
     );
     String::from_utf8(out.stdout).unwrap()
 }
+
 fn failure(out: Output, code: i32) {
     assert_eq!(out.status.code(), Some(code));
     assert!(out.stdout.is_empty());
@@ -67,6 +72,7 @@ fn failure(out: Output, code: i32) {
         .unwrap();
     assert!(!msg.is_empty() && !msg.chars().any(char::is_control));
 }
+
 #[test]
 fn errors() {
     for args in [
@@ -91,6 +97,7 @@ fn errors() {
     );
     failure(run(&["fetch", "file:///tmp/\x1b[31m"]), 3);
 }
+
 #[test]
 fn literal_text_and_escaping() {
     let url = "a\"\\\u{1}\u{8}\u{c}\n\r\t\u{2028}\u{2029}😀";
@@ -100,6 +107,7 @@ fn literal_text_and_escaping() {
     let out = String::from_utf8(extract(FILE, url).output().unwrap().stdout).unwrap();
     assert!(out.contains(r#"a\"\\\u0001\b\f\n\r\t\u2028\u2029😀"#));
 }
+
 #[test]
 fn closed_pipe() {
     let (r, w) = std::io::pipe().unwrap();
@@ -107,4 +115,12 @@ fn closed_pipe() {
     let out = extract(FILE, "u").stdout(w).output().unwrap();
     assert_eq!(out.status.code(), Some(1));
     assert!(out.stderr.is_empty());
+}
+
+#[test]
+fn unicode_and_controls_in_passages() {
+    let path = "tests/cli/controls.txt";
+    let mut cmd = extract(path, "u");
+    cmd.args(["--kind", "text"]);
+    assert_eq!(rebuild(cmd), fs::read_to_string(path).unwrap());
 }

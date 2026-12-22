@@ -22,6 +22,7 @@ impl Display for Json<'_> {
         f.write_char('"')
     }
 }
+
 fn source(s: EncodingSource) -> &'static str {
     match s {
         EncodingSource::Mark => "mark",
@@ -46,6 +47,7 @@ fn header(out: &mut impl Write, d: &Document, chain: &[String]) -> io::Result<()
     }
     metadata(out, d)
 }
+
 fn metadata(out: &mut impl Write, d: &Document) -> io::Result<()> {
     let kind = match d.kind {
         PageKind::Html => "html",
@@ -72,6 +74,7 @@ fn metadata(out: &mut impl Write, d: &Document) -> io::Result<()> {
         Json(&d.extracted_text[end..])
     )
 }
+
 pub fn emit(out: &mut impl Write, d: &Document, chain: &[String]) -> io::Result<()> {
     header(out, d, chain)?;
     let mut end = 0;

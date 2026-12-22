@@ -25,6 +25,7 @@ impl From<ExtractError> for Failure {
         Self(code, e.to_string())
     }
 }
+
 fn classify(reason: &Refusal<NetError>) -> u8 {
     use Refusal::*;
     match reason {
@@ -38,6 +39,7 @@ fn classify(reason: &Refusal<NetError>) -> u8 {
         _ => 3,
     }
 }
+
 impl From<FetchError<NetError>> for Failure {
     fn from(mut e: FetchError<NetError>) -> Self {
         // Keep untrusted URLs, including query strings, out of diagnostics.
@@ -53,6 +55,7 @@ impl From<FetchError<NetError>> for Failure {
         Self(code, e.to_string())
     }
 }
+
 fn timestamp() -> Result<i64, Failure> {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -60,6 +63,7 @@ fn timestamp() -> Result<i64, Failure> {
         .and_then(|d| d.as_secs().try_into().ok())
         .ok_or_else(|| Failure(1, "cannot read the system time".into()))
 }
+
 fn read(path: &std::path::Path, limit: usize) -> Result<Vec<u8>, Failure> {
     let mut bytes = Vec::new();
     File::open(path)
@@ -70,6 +74,7 @@ fn read(path: &std::path::Path, limit: usize) -> Result<Vec<u8>, Failure> {
         .map_err(|e| Failure(1, format!("cannot read the input file ({e})")))?;
     Ok(bytes)
 }
+
 fn document<T: Transport<Error = NetError>>(
     a: Args,
     transport: impl FnOnce(std::time::Duration) -> T,
@@ -91,24 +96,32 @@ fn document<T: Transport<Error = NetError>>(
             time,
             limits,
             timeout,
-        } => {
-            let time = match time {
-                Some(n) => n,
-                None => timestamp()?,
-            };
-            let p = sourcier::fetch(&url, time, &limits, &mut transport(timeout))?;
-            let d = extract_with_kind(
-                &p.bytes,
-                &p.url,
-                time,
-                limits.extract,
-                p.kind,
-                p.charset.as_deref(),
-            )?;
-            Ok((d, p.chain))
-        }
+        } => remote(&url, time, limits, &mut transport(timeout)),
     }
 }
+
+fn remote(
+    url: &str,
+    time: Option<i64>,
+    limits: sourcier::FetchLimits,
+    t: &mut impl Transport<Error = NetError>,
+) -> Result<(Document, Vec<String>), Failure> {
+    let time = match time {
+        Some(n) => n,
+        None => timestamp()?,
+    };
+    let p = sourcier::fetch(url, time, &limits, t)?;
+    let d = extract_with_kind(
+        &p.bytes,
+        &p.url,
+        time,
+        limits.extract,
+        p.kind,
+        p.charset.as_deref(),
+    )?;
+    Ok((d, p.chain))
+}
+
 fn run() -> Result<(), Failure> {
     let args = args::parse(std::env::args_os().skip(1)).ok_or_else(|| {
         Failure(
@@ -126,6 +139,7 @@ fn run() -> Result<(), Failure> {
         }
     })
 }
+
 fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
