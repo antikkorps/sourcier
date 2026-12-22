@@ -510,6 +510,51 @@ Done when each behaviour has its tests, written first, and the report under
 no blank line at all, one of only blank lines, Windows and old Mac line
 ends, and a 3 MiB single line.
 
+## The command line (after 3b)
+
+Until now Sourcier is a library. A program gives its passages to callers
+written in any language: this is how another tool takes them in.
+
+1. **Two commands.** `sourcier fetch URL` reads a page on the network
+   (stages 2 and 3). `sourcier extract FILE --url URL --time SECONDS` reads
+   a page the caller already has, with no network at all. `fetch` takes the
+   time from the clock of the machine unless `--time` is given: with the
+   budget and the certificates, the third and last place a clock is read.
+2. **Output.** JSON Lines on standard output, UTF-8, one object per line:
+   first the document (`"type":"document"`: the URL, the chain of URLs gone
+   through, the title, `retrieved_at`, `page_sha256`, the encoding and what
+   decided it, the kind), then one line per passage (`"type":"passage"`:
+   `start`, `end`, `text`), in the order of the page. Every line carries
+   `"schema":"sourcier-v1"`. The extracted text is not printed whole: the
+   passages and their offsets give it back.
+3. **A format that is kept.** The fields and their order are fixed and
+   written in `docs/OUTPUT.md` with an example. Changing them means a new
+   schema name, never a silent edit. The same input gives the same bytes on
+   output; a test compares them to a file kept in the repository.
+4. **Errors.** Nothing on standard output when the command fails: no
+   partial result. A sentence on standard error, and an exit code that
+   tells apart a wrong use of the command (2), a page refused by a rule
+   (3), and a failure of the network (4).
+5. **Limits.** Every limit of the library has an option and a default
+   written in `docs/OUTPUT.md`; the defaults are the ones a real page
+   passes (the tag limit that let a long reference page through was 4,096
+   bytes). No option turns a rule off: no way to skip `robots.txt`, the
+   address check or the certificate check.
+6. **Nothing else.** No configuration file, no environment variable read,
+   no colour, no progress display.
+
+How JSON is written (by hand or with a library) and how options are parsed
+are proposed in the plan, with licences and packages. The program lives
+behind a Cargo feature so that the library alone stays as small as it is.
+
+Done when each behaviour has its tests, written first, `extract` being
+tested by running the program on the pages of the repository, and the
+report under "Attack your own work" covers at least: text holding quotes,
+backslashes, control characters, line and paragraph separators (U+2028,
+U+2029) and characters outside the basic plane, each read back by a JSON
+parser; a closed output pipe; a file that does not exist or cannot be
+read; options given twice or with no value.
+
 ## Later stages (not to be started)
 
 - **Other formats** (PDF first). Their dependencies are the maintainer's
