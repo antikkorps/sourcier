@@ -129,3 +129,27 @@ fn malformed() {
         "first\nnext word"
     );
 }
+fn field(out: &mut Vec<u8>, text: &str) {
+    out.extend((text.len() as u64).to_le_bytes());
+    out.extend(text.as_bytes());
+}
+fn encode(doc: Document) -> Vec<u8> {
+    let mut out = doc.retrieved_at.to_le_bytes().to_vec();
+    for value in [doc.url, doc.title, doc.extracted_text, doc.page_sha256] {
+        field(&mut out, &value);
+    }
+    for p in doc.passages {
+        out.extend((p.start as u64).to_le_bytes());
+        out.extend((p.end as u64).to_le_bytes());
+        field(&mut out, &p.text);
+    }
+    out
+}
+#[test]
+fn deterministic() {
+    let run = || encode(read(BLOCKS, 8));
+    let a = run();
+    let b = run();
+    assert_eq!(a.iter().zip(&b).position(|(x, y)| x != y), None);
+    assert_eq!(a.len(), b.len());
+}
