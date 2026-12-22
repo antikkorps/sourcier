@@ -134,7 +134,8 @@ impl Walker {
 
 fn clean_pre(raw: &str) -> String {
     let mut text = String::new();
-    for line in raw.split(['\n', '\r']) {
+    // HTML normalizes source line ends before resolving character references.
+    for line in raw.lines().flat_map(|line| line.split('\r')) {
         text.push_str(line.trim_end_matches([' ', '\t']));
         text.push('\n');
     }

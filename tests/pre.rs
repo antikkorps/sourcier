@@ -91,3 +91,16 @@ fn exact_fit_keeps_blank_lines() {
     assert_eq!(doc.passages[0].text, "one\n\nb");
     assert_eq!(doc.passages[1].text, "  cc");
 }
+
+#[test]
+fn long_line_ignores_word_boundaries() {
+    let doc = read(b"<pre>a bcde</pre>", 5);
+    assert_eq!(doc.passages[0].text, "a bcd");
+    assert_eq!(doc.passages[1].text, "e");
+}
+
+#[test]
+fn referenced_crlf_is_one_break() {
+    let doc = read(b"<pre>a&#13;&#10;b</pre>", 5);
+    assert_eq!(doc.extracted_text, "a\nb");
+}
