@@ -701,7 +701,10 @@ matching its words.
    URL once the fragment is removed). The same address twice is reported
    twice: each has its own text.
 4. **Bounded.** A limit on the number of links of a page, counted before
-   anything is left out; over it is an error, like every limit. An address longer than the URL limit is left
+   anything is left out; over it is an error, like every limit. And the
+   addresses reported, put together, may not be longer than the page
+   limit: a long `base` under thousands of short links would otherwise
+   make a small page cost the product of the two. An address longer than the URL limit is left
    out and counted.
 5. **No judgement.** Nothing is fetched and no address is checked against
    the rules of stage 2a here: that happens when, and if, the link is
