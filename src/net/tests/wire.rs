@@ -139,3 +139,9 @@ fn no_automatic_headers() {
     assert_eq!(NetTransport::new(SECOND).get(r).unwrap().status, 404);
     assert_eq!(h.join().unwrap().split(|b| *b == b'\n').count(), 7);
 }
+
+#[test]
+fn bad_interim() {
+    let b = b"HTTP/1.1x 103 Bad\r\n\r\nHTTP/1.1 200 OK\r\n\r\n";
+    assert_eq!(read(b, 999).unwrap_err(), InvalidHttp);
+}

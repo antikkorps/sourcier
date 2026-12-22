@@ -82,7 +82,9 @@ fn resolution() {
 }
 #[test]
 fn budget() {
+    let before = Instant::now();
     let mut t = NetTransport::new(Duration::from_millis(40));
+    assert!(t.budget.left().is_ok());
     let start = Instant::now();
     assert_eq!(
         t.lookup(|| {
@@ -92,6 +94,7 @@ fn budget() {
         Err(BudgetExpired)
     );
     assert!(start.elapsed() < Duration::from_secs(1));
+    assert!(before.elapsed() >= Duration::from_millis(40));
     assert_eq!(t.resolve("127.0.0.1"), Err(BudgetExpired));
     assert_eq!(
         t.get(request(listen().local_addr().unwrap())).unwrap_err(),
@@ -148,4 +151,23 @@ fn across_calls() {
     r.scheme = "https".into();
     assert_eq!(t.get(r).unwrap_err(), BudgetExpired);
     assert_eq!(t.resolve("127.0.0.1"), Err(BudgetExpired));
+}
+
+#[test]
+fn unsafe_fields() {
+    let l = listen();
+    for pair in [
+        ("Host", "other.invalid"),
+        ("X", "a\r\nb"),
+        ("Bad Field", "test"),
+    ] {
+        let mut r = request(l.local_addr().unwrap());
+        r.headers[0] = pair;
+        assert_eq!(
+            NetTransport::new(SECOND).get(r).unwrap_err(),
+            InvalidRequest
+        );
+    }
+    l.set_nonblocking(true).unwrap();
+    assert!(l.accept().is_err());
 }
