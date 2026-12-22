@@ -233,3 +233,4 @@ fn maps() {
     assert_eq!(r.maps, 2);
     assert_eq!(s.log[9].0, "a.test/p?a&b");
 }
+mod sitemap;
