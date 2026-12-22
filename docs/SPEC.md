@@ -238,14 +238,25 @@ two stages and returns stage 1's document.
    lines that are not UTF-8 are skipped. A status 4xx means there are no
    rules. Everything is disallowed on a status 5xx, an unreachable host, a
    refused redirection, a chain longer than the budget, or a 2xx other than
-   200: where RFC 9309 leaves a choice, the stricter reading is taken. A page disallowed
+   200: where RFC 9309 leaves a choice, the stricter reading is taken. The
+   same goes for a file that is not quite well formed: a rule whose path
+   starts with `*` is read as if `/` came first, and a group addressed to
+   `sourcier/1.0` or `Sourcier-bot` is not ours unless its product token,
+   the letters, `-` and `_` it starts with, is `sourcier`. A site's
+   `robots.txt` is fetched once per call, however many hops land on that
+   origin. A page disallowed
    is an error that says so; it is not fetched.
 6. **The response.** Only status 200 is a page. The `Content-Type` must be
    `text/html` or `application/xhtml+xml`; a `charset` other than UTF-8
    there is stage 1's `UnsupportedEncoding`. A body cut by the transport at
    the page limit is `PageTooLarge`: nothing is extracted from a part of a
-   page. A header that may appear once and appears twice or with two
-   values, and a `Content-Encoding` other than identity, are refused.
+   page. A `Content-Encoding` other than identity is refused. So is a
+   header the decision depends on (`Content-Type`, `Content-Length`,
+   `Content-Encoding`, `Transfer-Encoding`, `Location`) when it appears
+   twice; headers nothing is decided on, repeated or not, are not looked
+   at, since real servers repeat them. An empty parameter after a media
+   type (`text/html;`) is ignored, and a comma is an ordinary character in
+   a `Location`.
 7. **Errors.** Each refusal has its own error, which says which rule
    refused and on which URL of the chain.
 8. **Determinism.** With the same fake transport, the same call gives the
