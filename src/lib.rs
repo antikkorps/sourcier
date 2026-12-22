@@ -58,7 +58,7 @@ pub fn extract(
     Ok(Document {
         url: url.into(),
         retrieved_at,
-        title: String::new(),
+        title: text::title(&nodes),
         extracted_text: text::body(&nodes),
         page_sha256: String::new(),
         passages: Vec::new(),

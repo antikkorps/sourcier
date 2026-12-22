@@ -41,3 +41,23 @@ pub fn body(nodes: &[Node]) -> String {
     flush(&mut block, &mut blocks);
     blocks.join("\n")
 }
+
+pub fn title(nodes: &[Node]) -> String {
+    let Some(head) = nodes.iter().find(|n| n.tag() == "head") else {
+        return String::new();
+    };
+    let Some(title) = head
+        .children
+        .iter()
+        .map(|&i| &nodes[i])
+        .find(|n| n.tag() == "title")
+    else {
+        return String::new();
+    };
+    let raw: String = title
+        .children
+        .iter()
+        .map(|&i| nodes[i].text.as_str())
+        .collect();
+    raw.split_whitespace().collect::<Vec<_>>().join(" ")
+}
