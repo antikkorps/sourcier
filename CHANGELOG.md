@@ -4,6 +4,9 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- Fetch and extract plain text as preformatted paragraphs. Report the page
+  kind on `FetchedPage` and `Document` and add `extract_with_kind`.
+
 - Preserve indentation and line breaks in HTML `pre` blocks and report
   `Passage.preformatted` on every passage.
 

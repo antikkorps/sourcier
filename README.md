@@ -5,7 +5,7 @@ the web and returns passages with where they come from.
 
 ## Use
 
-Sourcier extracts passages from HTML you already have. Try the
+Sourcier extracts passages from HTML or plain text you already have. Try the
 example with a file path and its source URL. The URL is never fetched.
 
 ```bash
@@ -16,7 +16,25 @@ The first two lines give the title and SHA-256 of the original bytes.
 Each passage starts with `start..end`, a tab and the passage text.
 Offsets count bytes in the extracted text, with the end excluded.
 
-Only HTML `pre` sets `Passage.preformatted`. The obsolete `listing`, `xmp`
+For plain text use `extract_with_kind(bytes, url, time, limits, PageKind::Text, None)`.
+Pass an unquoted charset in place of `None` if known. A byte order mark wins,
+then the charset, then UTF-8. Markup and entities stay literal and the title
+is empty. Depth and tag limits must be positive but do not constrain text.
+
+Every plain text passage is preformatted. CRLF, CR and LF become LF.
+Form feed, vertical tab, U+0085, U+2028 and U+2029 stay inside lines.
+Lines containing only Unicode whitespace (including empty lines) separate
+paragraphs. Blank runs between paragraphs become one LF, and outer blank
+lines disappear. Other lines lose only trailing ASCII spaces and tabs.
+A file of blank lines gives no passages. Empty input and decoded NUL fail.
+
+`fetch` requests `text/html, text/plain;q=0.9`. The final Content-Type
+determines `FetchedPage.kind` and `Document.kind`. HTML and XHTML give
+`PageKind::Html`, plain text gives `PageKind::Text`. Other types, including
+`text/markdown`, are refused. Include `kind` in struct literals and
+exhaustive patterns. The original extraction functions still read HTML.
+
+In HTML only `pre` sets `Passage.preformatted`. The obsolete `listing`, `xmp`
 and `plaintext` elements and CSS styling do not set it. A preformatted
 passage can span several lines. It keeps indentation and internal spaces,
 tabs and blank lines. Line endings and `br` become LF. Sourcier removes
@@ -24,13 +42,13 @@ trailing spaces and tabs from each line and empty lines at both ends.
 Nested blocks share the same outer block, with a line break where needed
 to separate their text.
 
-Passages pack whole lines up to the byte limit. An oversized line splits
+Preformatted passages pack whole lines up to the byte limit. An oversized line splits
 at UTF-8 character boundaries and its last piece stays separate. Line
 breaks between passages remain in the extracted text, so use the byte
 offsets to locate a passage. Callers constructing `Passage` must supply the
 new field. Exhaustive patterns must include it or use `..`.
 
-The first available source wins: a leading UTF-8 or UTF-16 byte order mark,
+For HTML the first available source wins: a leading UTF-8 or UTF-16 byte order mark,
 the HTTP charset, the HTML prescan of the first 1,024 bytes,
 then UTF-8. Sourcier uses WHATWG labels and rejects unsupported labels and
 malformed sequences. The HTML prescan skips comments and sees declarations
