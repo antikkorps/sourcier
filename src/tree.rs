@@ -70,6 +70,8 @@ impl TreeSink for Tree {
     }
     fn elem_name(&self, id: &usize) -> Ref<'_, QualName> {
         Ref::map(self.0.borrow(), |nodes| {
+            // TreeSink::elem_name is only called on handles from create_element,
+            // which always stores a name. Page bytes cannot supply a handle.
             nodes[*id].name.as_ref().expect("element handle")
         })
     }

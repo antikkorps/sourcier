@@ -1,10 +1,11 @@
 //! Extract passages from caller-supplied HTML.
 mod input;
-use sha2::{Digest, Sha256};
 mod passages;
 mod text;
 mod tree;
+
 use html5ever::{parse_document, tendril::TendrilSink};
+use sha2::{Digest, Sha256};
 
 /// Inclusive byte limits.
 #[derive(Clone, Copy, Debug)]
@@ -91,4 +92,22 @@ pub fn extract(
         page_sha256,
         passages,
     })
+}
+
+impl std::error::Error for ExtractError {}
+
+impl std::fmt::Display for ExtractError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::InvalidLimits => {
+                "limits must be positive and passages must allow at least four bytes"
+            }
+            Self::EmptyUrl => "missing page URL",
+            Self::UrlTooLong => "URL exceeds the byte limit",
+            Self::PageTooLarge => "page exceeds the byte limit",
+            Self::InvalidPage => "empty page or embedded NUL",
+            Self::UnsupportedEncoding => "page declares an encoding other than UTF-8",
+            Self::InvalidUtf8 => "invalid UTF-8 byte sequence",
+        })
+    }
 }
