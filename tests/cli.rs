@@ -1,7 +1,7 @@
 #![cfg(feature = "cli")]
 use std::{
     fs,
-    process::{Command, Output, Stdio},
+    process::{Command, Output},
 };
 const BIN: &str = env!("CARGO_BIN_EXE_sourcier");
 const FILE: &str = "tests/pages/demo.html";
@@ -48,19 +48,31 @@ fn reconstruct_every_page() {
 }
 
 fn rebuild(mut cmd: Command) -> String {
-    let mut child = cmd.stdout(Stdio::piped()).spawn().unwrap();
-    let out = Command::new("python3")
-        .args(["-I", "-c", include_str!("cli/rebuild.py")])
-        .stdin(child.stdout.take().unwrap())
-        .output()
-        .unwrap();
-    assert!(child.wait().unwrap().success());
-    assert!(
-        out.status.success(),
-        "{:?}",
-        String::from_utf8_lossy(&out.stderr)
+    let out = cmd.output().unwrap();
+    assert!(out.status.success() && out.stderr.is_empty());
+    let json = std::str::from_utf8(&out.stdout).unwrap();
+    let mut lines = json.lines().map(|line| {
+        let record: serde_json::Value = serde_json::from_str(line).unwrap();
+        assert_eq!(record["schema"], "sourcier-v1");
+        record
+    });
+    let doc = lines.next().unwrap();
+    assert_eq!(doc["type"], "document");
+    assert_eq!(
+        doc["chain"].as_array().unwrap().as_slice(),
+        std::slice::from_ref(&doc["url"])
     );
-    String::from_utf8(out.stdout).unwrap()
+    let mut text = String::new();
+    for p in lines {
+        assert_eq!(p["type"], "passage");
+        text.push_str(p["before"].as_str().unwrap());
+        assert_eq!(p["start"], text.len());
+        text.push_str(p["text"].as_str().unwrap());
+        assert_eq!(p["end"], text.len());
+    }
+    text.push_str(doc["after"].as_str().unwrap());
+    assert_eq!(doc["text_bytes"], text.len());
+    text
 }
 
 fn failure(out: Output, code: i32) {

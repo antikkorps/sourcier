@@ -3,8 +3,7 @@
 Build with `cargo build --features cli`. The binary is `target/debug/sourcier`.
 The feature includes `net`. Only `fetch` uses the network. Building the
 library with its default features builds neither the program nor the real
-transport. Running the CLI integration tests requires Python 3 for independent
-JSON decoding.
+transport.
 
 ```sh
 sourcier extract FILE --url URL --time SECONDS [--kind html|text]
