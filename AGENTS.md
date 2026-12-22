@@ -18,6 +18,11 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 Do not push if it fails. Never `--no-verify`. Paste the test output in the
 pull request.
 
+A tool that shortens command output (to save tokens, for instance) may hide
+the line that matters. Read a command's exit code on its own, never through
+a filter or a `tail`; and what is pasted in a pull request as evidence is the
+command's own output, not a shortened view of it.
+
 ## Workflow
 
 - Plan first, then TDD: write the failing test and show the failing output
