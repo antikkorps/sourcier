@@ -24,6 +24,7 @@ fn opts() -> ExploreOptions {
 struct Site {
     routes: BTreeMap<String, Response>,
     dns: Vec<String>,
+    ports: Vec<u16>,
     log: Vec<(String, u128)>,
     now: Duration,
     begins: usize,
@@ -69,6 +70,9 @@ impl Transport for Site {
         Ok(ips)
     }
     fn get(&mut self, r: Request) -> Result<Response, Self::Error> {
+        if r.path == "/robots.txt" {
+            self.ports.push(r.address.port());
+        }
         let key = r.host + &r.path;
         self.log.push((key.clone(), self.now.as_millis()));
         self.now += self.latency;
@@ -166,4 +170,5 @@ fn aliases() {
 }
 mod limits;
 mod policy;
+mod review;
 mod sitemap;
