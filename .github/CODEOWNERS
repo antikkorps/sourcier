@@ -1,0 +1,14 @@
+# Paths that steer the tooling rather than the tool: AI assistant
+# instructions, CI, dependencies and the licence rules. A change there can run
+# code on every contributor's machine or redirect an AI assistant working on
+# the repository, so the maintainer reviews each one explicitly.
+
+/AGENTS.md              @antikkorps
+/CLAUDE.md              @antikkorps
+/.github/               @antikkorps
+/rust-toolchain.toml    @antikkorps
+/Cargo.toml             @antikkorps
+/Cargo.lock             @antikkorps
+/deny.toml              @antikkorps
+/LICENSE                @antikkorps
+/CLA.md                 @antikkorps
