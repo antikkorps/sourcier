@@ -4,6 +4,9 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- Preserve indentation and line breaks in HTML `pre` blocks and report
+  `Passage.preformatted` on every passage.
+
 - Follow HTML encoding prescan rules for scripts, comments and XML declarations.
   Report XML declarations separately as `EncodingSource::Xml`.
 

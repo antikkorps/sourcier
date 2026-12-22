@@ -13,8 +13,22 @@ cargo run --quiet --example passages -- tests/pages/body.html https://example.or
 ```
 
 The first two lines give the title and SHA-256 of the original bytes.
-Each remaining line gives `start..end`, a tab and the passage text.
+Each passage starts with `start..end`, a tab and the passage text.
 Offsets count bytes in the extracted text, with the end excluded.
+
+Only HTML `pre` sets `Passage.preformatted`. The obsolete `listing`, `xmp`
+and `plaintext` elements and CSS styling do not set it. A preformatted
+passage can span several lines. It keeps indentation and internal spaces,
+tabs and blank lines. Line endings and `br` become LF. Sourcier removes
+trailing spaces and tabs from each line and empty lines at both ends.
+Nested blocks share the same outer block, with a line break where needed
+to separate their text.
+
+Passages pack whole lines up to the byte limit. An oversized line splits
+at UTF-8 character boundaries and its last piece stays separate. Line
+breaks between passages remain in the extracted text, so use the byte
+offsets to locate a passage. Callers constructing `Passage` must supply the
+new field. Exhaustive patterns must include it or use `..`.
 
 The first available source wins: a leading UTF-8 or UTF-16 byte order mark,
 the HTTP charset, the HTML prescan of the first 1,024 bytes,

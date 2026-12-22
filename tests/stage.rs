@@ -148,6 +148,7 @@ fn encode(doc: Document) -> Vec<u8> {
         out.extend((p.start as u64).to_le_bytes());
         out.extend((p.end as u64).to_le_bytes());
         field(&mut out, &p.text);
+        out.push(u8::from(p.preformatted));
     }
     out
 }

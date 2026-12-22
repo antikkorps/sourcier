@@ -47,6 +47,8 @@ pub struct Document {
 /// A fragment with byte offsets into its document's extracted text.
 #[derive(Debug)]
 pub struct Passage {
+    /// Whether this slice came from a preformatted HTML block.
+    pub preformatted: bool,
     /// Inclusive start.
     pub start: usize,
     /// Exclusive end.
@@ -107,8 +109,9 @@ pub fn extract_with_charset(
         use std::fmt::Write;
         let _ = write!(page_sha256, "{byte:02x}");
     }
-    let extracted_text = text::body(&nodes);
-    let passages = passages::split(&extracted_text, limits.passage);
+    let body = text::body(&nodes);
+    let passages = passages::split(&body, limits.passage);
+    let extracted_text = body.text;
     Ok(Document {
         encoding: EncodingInfo {
             name: codec.name(),
