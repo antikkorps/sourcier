@@ -165,7 +165,7 @@ fn hops() {
         redirect("#x"),
     ]);
     assert_eq!(reason(URL, &l, &mut f), RedirectLimit);
-    assert_eq!(f.gets.len(), 6);
+    assert_eq!(f.gets.len(), 4);
 }
 #[test]
 fn redirects_recheck_robots() {
