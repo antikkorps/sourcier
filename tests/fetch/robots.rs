@@ -38,7 +38,7 @@ fn groups() {
     check(b"User-agent: *\n\xff\nDisallow: /", false, false);
     check(b"User-agent: *\nDisallow: /", true, true);
     let mut big = vec![b'#'; 512001];
-    big.extend(b"\nUser-agent: *\nDisallow: /");
+    big.extend(b"\nUser-agent: *\nDisallow: /\n");
     check(&big, false, true);
 }
 #[test]

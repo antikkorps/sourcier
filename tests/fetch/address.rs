@@ -1,6 +1,12 @@
 use super::*;
 const LOCAL: &[&str] = &[
     "2130706433",
+    "0x7f000001",
+    "017700000001",
+    "127.0.1",
+    "127。0。0。1",
+    "[::ffff:127.0.0.1]",
+    "[::127.0.0.1]",
     "0x7f.1",
     "127.1",
     "0177.0.1",
@@ -71,4 +77,37 @@ fn answers() {
         assert_eq!(reason(URL, &limits(), &mut f), e);
     }
     assert!(f.gets.is_empty());
+}
+
+#[test]
+fn boundaries() {
+    for (start, bits) in [
+        ("0.0.0.0", 8),
+        ("10.0.0.0", 8),
+        ("100.64.0.0", 10),
+        ("127.0.0.0", 8),
+        ("169.254.0.0", 16),
+        ("172.16.0.0", 12),
+        ("192.0.0.0", 24),
+        ("192.0.2.0", 24),
+        ("192.88.99.0", 24),
+        ("192.168.0.0", 16),
+        ("198.18.0.0", 15),
+        ("198.51.100.0", 24),
+        ("203.0.113.0", 24),
+        ("224.0.0.0", 3),
+    ] {
+        let lo = start.parse::<std::net::Ipv4Addr>().unwrap().to_bits();
+        let hi = lo | (u32::MAX >> bits);
+        for addr in [lo, hi, lo.wrapping_sub(1), hi.wrapping_add(1)] {
+            let url = format!("https://{}", std::net::Ipv4Addr::from_bits(addr));
+            let mut f = fake(vec![reply(404), html()]);
+            let ok = fetch(&url, 0, &limits(), &mut f).is_ok();
+            assert_eq!(
+                ok,
+                addr != 0 && addr != u32::MAX && !(lo..=hi).contains(&addr),
+                "{url}"
+            );
+        }
+    }
 }

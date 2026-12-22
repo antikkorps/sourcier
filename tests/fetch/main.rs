@@ -125,7 +125,11 @@ fn replay() {
             [
                 (
                     "User-Agent",
-                    "sourcier/0.0.0 (+https://github.com/antikkorps/sourcier)"
+                    concat!(
+                        "sourcier/",
+                        env!("CARGO_PKG_VERSION"),
+                        " (+https://github.com/antikkorps/sourcier)"
+                    )
                 ),
                 ("Accept", "text/html"),
                 ("Accept-Encoding", "identity")
@@ -159,4 +163,32 @@ fn hops() {
     let mut f = fake((0..3).flat_map(|_| [reply(404), redirect("#x")]).collect());
     assert_eq!(reason(URL, &l, &mut f), RedirectLimit);
     assert_eq!(f.gets.len(), 6);
+}
+#[test]
+fn redirects_recheck_robots() {
+    for status in [301, 302, 303, 307, 308] {
+        let mut r = redirect("//b.test/private");
+        r.status = status;
+        let deny = Response {
+            body: b"User-agent: *\nDisallow: /private".to_vec(),
+            ..reply(200)
+        };
+        let mut f = fake(vec![reply(404), r, deny]);
+        let mut g = f.clone();
+        let e = fetch(URL, 7, &limits(), &mut f).unwrap_err();
+        assert_eq!(e, fetch(URL, 7, &limits(), &mut g).unwrap_err());
+        assert_eq!(f.gets, g.gets);
+        assert_eq!(e.url, "https://b.test/private");
+        assert_eq!(e.reason, Disallowed);
+        assert_eq!(
+            f.calls,
+            [
+                "a.test",
+                "a.test/robots.txt",
+                "a.test/p",
+                "b.test",
+                "b.test/robots.txt"
+            ]
+        );
+    }
 }
