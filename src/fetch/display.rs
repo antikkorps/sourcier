@@ -5,7 +5,7 @@ impl<E: Display> Display for FetchError<E> {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         write!(f, "{} ", self.url)?;
         f.write_str(match &self.reason {
-            Exploration(cause) => return write!(f, "was skipped during exploration ({cause:?})"),
+            Exploration(cause) => return Display::fmt(cause, f),
             InvalidUrl => "is malformed or has no host",
             Scheme => "uses a scheme that is not allowed",
             Credentials => "contains a username or password",
@@ -27,6 +27,34 @@ impl<E: Display> Display for FetchError<E> {
             Extract(e) => return write!(f, "could not be processed because {e}"),
             Resolve(e) => return write!(f, "could not be resolved ({e})"),
             Get(e) => return write!(f, "could not be retrieved ({e})"),
+        })
+    }
+}
+
+impl Display for super::Restriction {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        use super::{Restriction::*, Stop};
+        f.write_str(match self {
+            Scope => "is outside the exploration scope",
+            HostLimit => "would exceed the page limit for this host",
+            Visited => "was already attempted during this exploration",
+            Deadline => "cannot be requested within the remaining exploration time",
+            InvalidSitemap => "did not return a supported sitemap",
+            Stopped(Stop::Malformed) => {
+                "was skipped because the host declared a malformed crawl delay"
+            }
+            Stopped(Stop::Overflow) => {
+                "was skipped because the host requested a crawl delay too large to represent"
+            }
+            Stopped(Stop::OverCeiling) => {
+                "was skipped because the host requested a crawl delay above the configured ceiling"
+            }
+            Stopped(Stop::Status(code)) => {
+                return write!(
+                    f,
+                    "was skipped because the host previously returned HTTP {code}"
+                );
+            }
         })
     }
 }
