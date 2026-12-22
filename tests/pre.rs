@@ -78,3 +78,16 @@ fn flags_follow_blocks() {
     let pieces = read(include_bytes!("pages/pre-split.html"), 8);
     assert!(pieces.passages.iter().all(|p| p.preformatted));
 }
+
+#[test]
+fn nested_breaks_with_trailing_space() {
+    let doc = read(b"<pre>A<div> \t\nB</div>&#13;C</pre>", 100);
+    assert_eq!(doc.extracted_text, "A\nB\nC");
+}
+
+#[test]
+fn exact_fit_keeps_blank_lines() {
+    let doc = read(include_bytes!("pages/pre-blank.html"), 6);
+    assert_eq!(doc.passages[0].text, "one\n\nb");
+    assert_eq!(doc.passages[1].text, "  cc");
+}

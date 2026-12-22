@@ -70,7 +70,7 @@ struct Walker {
     body: Body,
     raw: String,
     pre_depth: usize,
-    boundary: bool,
+    boundary: Option<usize>,
 }
 
 impl Walker {
@@ -82,7 +82,7 @@ impl Walker {
             self.raw.split_whitespace().collect::<Vec<_>>().join(" ")
         };
         self.raw.clear();
-        self.boundary = false;
+        self.boundary = None;
         if text.is_empty() {
             return;
         }
@@ -100,7 +100,7 @@ impl Walker {
     fn enter(&mut self, tag: &str) {
         if self.pre_depth > 0 {
             self.pre_depth += 1;
-            self.boundary = true;
+            self.boundary = Some(self.raw.len());
         } else {
             self.flush();
             self.pre_depth = usize::from(tag == "pre");
@@ -110,7 +110,7 @@ impl Walker {
     fn leave(&mut self) {
         if self.pre_depth > 1 {
             self.pre_depth -= 1;
-            self.boundary = true;
+            self.boundary = Some(self.raw.len());
         } else {
             self.flush();
             self.pre_depth = 0;
@@ -118,14 +118,16 @@ impl Walker {
     }
 
     fn append(&mut self, text: &str) {
-        if text.is_empty() {
-            return;
+        // Whitespace before an explicit break can span several inline elements.
+        if let Some(at) = self.boundary {
+            let next = text.trim_start_matches([' ', '\t']);
+            if !next.is_empty() {
+                if !self.raw[..at].ends_with(['\n', '\r']) && !next.starts_with(['\n', '\r']) {
+                    self.raw.insert(at, '\n');
+                }
+                self.boundary = None;
+            }
         }
-        // A following explicit line break can satisfy a nested block boundary.
-        if self.boundary && !self.raw.ends_with('\n') && !text.starts_with('\n') {
-            self.raw.push('\n');
-        }
-        self.boundary = false;
         self.raw.push_str(text);
     }
 }
