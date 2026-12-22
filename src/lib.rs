@@ -118,3 +118,6 @@ impl std::fmt::Display for ExtractError {
         })
     }
 }
+
+mod fetch;
+pub use fetch::*;
