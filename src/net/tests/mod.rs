@@ -1,3 +1,4 @@
+mod deadline;
 use super::*;
 use std::{
     io::{Read, Write},
@@ -9,7 +10,7 @@ mod integration;
 mod tls;
 mod wire;
 const SECOND: Duration = Duration::from_secs(2);
-fn request(address: SocketAddr) -> Request {
+pub(super) fn request(address: SocketAddr) -> Request {
     Request {
         address,
         scheme: "http".into(),
@@ -144,16 +145,6 @@ fn errors() {
 }
 
 #[test]
-fn across_calls() {
-    let mut t = NetTransport::new(Duration::from_millis(120));
-    t.resolve("127.0.0.1").unwrap();
-    let mut r = serve(|_s| thread::sleep(SECOND));
-    r.scheme = "https".into();
-    assert_eq!(t.get(r).unwrap_err(), BudgetExpired);
-    assert_eq!(t.resolve("127.0.0.1"), Err(BudgetExpired));
-}
-
-#[test]
 fn unsafe_fields() {
     let l = listen();
     for pair in [
@@ -170,4 +161,21 @@ fn unsafe_fields() {
     }
     l.set_nonblocking(true).unwrap();
     assert!(l.accept().is_err());
+}
+
+#[test]
+fn ascii_only_before_connect() {
+    let listener = listen();
+    let mut net = NetTransport::new(Duration::from_millis(300));
+    for (host, path) in [("pin.invalid", "/é"), ("é.invalid", "/")] {
+        let mut r = request(listener.local_addr().unwrap());
+        r.host = host.into();
+        r.path = path.into();
+        assert_eq!(net.get(r).unwrap_err(), InvalidRequest);
+    }
+    listener.set_nonblocking(true).unwrap();
+    assert_eq!(
+        listener.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
 }

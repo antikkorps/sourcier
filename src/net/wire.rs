@@ -192,3 +192,6 @@ fn parse_field(field: &[u8]) -> Result<(&[u8], &[u8]), NetError> {
     ureq::http::HeaderValue::from_bytes(value).map_err(|_| InvalidHttp)?;
     Ok((key, value.trim_ascii()))
 }
+
+#[cfg(test)]
+mod tests;

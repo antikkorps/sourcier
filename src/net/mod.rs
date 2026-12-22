@@ -59,6 +59,7 @@ impl Budget {
 /// One fetch, including robots and redirects. Construct a fresh instance per call.
 /// Direct calls to get bypass address policy. Use [crate::fetch] for untrusted URLs.
 /// Each head permits 128 fields. All heads share the request's byte limit.
+/// Chunk size lines, including extensions and CRLF, are limited to 8 KiB.
 /// A system resolver thread may outlive its deadline. Late results are discarded.
 pub struct NetTransport {
     budget: Budget,

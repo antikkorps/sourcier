@@ -159,3 +159,16 @@ fn response(
         cut,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn fragment() {
+        let mut r = crate::net::tests::request("127.0.0.1:80".parse().unwrap());
+        r.path = "/a#b".into();
+        assert_eq!(uri(&r), Err(InvalidRequest));
+        r.path = "/a%23b".into();
+        assert_eq!(uri(&r).unwrap().path(), "/a%23b");
+    }
+}
