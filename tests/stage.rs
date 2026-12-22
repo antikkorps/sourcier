@@ -51,3 +51,20 @@ fn offsets() {
         );
     }
 }
+const PLAIN: &[u8] = include_bytes!("pages/plain.html");
+const BOM: &[u8] = include_bytes!("pages/bom.html");
+#[test]
+fn fingerprint() {
+    assert_eq!(
+        read(PLAIN, 8).page_sha256,
+        "a7a39b72f29718e653e73503210fbb597057b7a1c77d1fe321a1afcff041d4e1"
+    );
+    assert_eq!(
+        read(include_bytes!("pages/case.html"), 8).page_sha256,
+        "3fee95da5ab69ebfdc16ec892b754105a11c20203054a6c6bcc0a60176891043"
+    );
+    assert_eq!(
+        read(BOM, 8).page_sha256,
+        "d5fd93ef95d87faec597d22b5375a6a169ce0e3a113efb19ff3ceee39883b118"
+    );
+}

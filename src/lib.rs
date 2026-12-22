@@ -1,4 +1,5 @@
 //! Extract passages from caller-supplied HTML.
+use sha2::{Digest, Sha256};
 mod passages;
 mod text;
 mod tree;
@@ -54,6 +55,11 @@ pub fn extract(
     retrieved_at: i64,
     limits: Limits,
 ) -> Result<Document, ExtractError> {
+    let mut page_sha256 = String::with_capacity(64);
+    for byte in Sha256::digest(html) {
+        use std::fmt::Write;
+        let _ = write!(page_sha256, "{byte:02x}");
+    }
     let nodes = parse_document(tree::Tree::new(), Default::default())
         .one(String::from_utf8_lossy(html).as_ref());
     let extracted_text = text::body(&nodes);
@@ -63,7 +69,7 @@ pub fn extract(
         retrieved_at,
         title: text::title(&nodes),
         extracted_text,
-        page_sha256: String::new(),
+        page_sha256,
         passages,
     })
 }
