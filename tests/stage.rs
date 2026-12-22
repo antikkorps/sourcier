@@ -68,3 +68,27 @@ fn fingerprint() {
         "d5fd93ef95d87faec597d22b5375a6a169ce0e3a113efb19ff3ceee39883b118"
     );
 }
+const LIMITS: Limits = Limits {
+    page: 100,
+    url: 6,
+    passage: 4,
+};
+#[test]
+fn encoding() {
+    for bytes in [
+        include_bytes!("pages/charset.html").as_slice(),
+        include_bytes!("pages/http.html"),
+        include_bytes!("pages/le.html"),
+        include_bytes!("pages/be.html"),
+    ] {
+        assert_eq!(
+            extract(bytes, "source", 0, LIMITS).unwrap_err(),
+            ExtractError::UnsupportedEncoding
+        );
+    }
+    assert_eq!(
+        extract(include_bytes!("pages/invalid.html"), "source", 0, LIMITS).unwrap_err(),
+        ExtractError::InvalidUtf8
+    );
+    assert_eq!(read(BOM, 8).extracted_text, "simple");
+}

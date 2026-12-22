@@ -1,4 +1,5 @@
 //! Extract passages from caller-supplied HTML.
+mod input;
 use sha2::{Digest, Sha256};
 mod passages;
 mod text;
@@ -46,7 +47,12 @@ pub struct Passage {
 
 /// Reason extraction failed.
 #[derive(Debug, PartialEq, Eq)]
-pub enum ExtractError {}
+pub enum ExtractError {
+    /// The page declares a different character set.
+    UnsupportedEncoding,
+    /// Input bytes are not well-formed UTF-8.
+    InvalidUtf8,
+}
 
 /// Extract a document from raw HTML without fetching its URL.
 pub fn extract(
@@ -60,8 +66,10 @@ pub fn extract(
         use std::fmt::Write;
         let _ = write!(page_sha256, "{byte:02x}");
     }
-    let nodes = parse_document(tree::Tree::new(), Default::default())
-        .one(String::from_utf8_lossy(html).as_ref());
+    let nodes = parse_document(tree::Tree::new(), Default::default()).one(input::decode(html)?);
+    if nodes.iter().any(|n| n.unsupported) {
+        return Err(ExtractError::UnsupportedEncoding);
+    }
     let extracted_text = text::body(&nodes);
     let passages = passages::split(&extracted_text, limits.passage.max(4));
     Ok(Document {
