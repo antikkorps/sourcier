@@ -39,7 +39,11 @@ reports what a page says and where; judging is the caller's work.
 - **Bounded.** Every input has a size limit; going over it is an error, not a
   truncation done in silence.
 - **Errors are values.** Library code returns `Result` with an error type that
-  says what went wrong; it does not panic on bad input and does not print.
+  says what went wrong (it implements `Display` and `std::error::Error`); it
+  does not panic on bad input and does not print.
+- **Time is bounded too.** The work grows in proportion to the size of the
+  page, whatever its shape: a page written to be slow to read (nested
+  thousands deep, for instance) is refused early rather than read slowly.
 
 ## Stage 1 — from a page's bytes to passages (current)
 
@@ -58,9 +62,9 @@ passages, in the order of the page.
 
 ### Input, more precisely
 
-- Sizes are counted in bytes. The caller gives three limits: the page, the
-  URL and a passage. A limit of zero, or a passage limit under 4 bytes (the
-  longest character), is an error.
+- Sizes are counted in bytes. The caller gives four limits: the page, the
+  URL, a passage, and the depth of nesting of elements. A limit of zero, or a
+  passage limit under 4 bytes (the longest character), is an error.
 - The URL is an opaque, non-empty string at this stage: it is carried, not
   parsed.
 - The time is a number of seconds since the Unix epoch, UTC.
@@ -69,15 +73,24 @@ passages, in the order of the page.
 
 1. **Text extraction.** The extracted text holds the text of the body in
    document order, without tags; no style sheet or layout is taken into
-   account. `head`, `script`, `style`, `noscript`, `template` and comments
-   give no text. Character references (`&amp;`, `&#233;`) are decoded. Runs
+   account. These give no text: comments, `head`, `script`, `style`,
+   `noscript`, `template`; a `title` wherever it sits; embedded content
+   (`svg`, `math`, `iframe`, `object`, `canvas`, `audio`, `video`); form
+   controls (`button`, `select`, `datalist`, `textarea`). Character references (`&amp;`, `&#233;`) are decoded. Runs
    of whitespace collapse to one space inside a block, and `<br>` counts as
    whitespace; blocks are separated by one newline.
 2. **Title.** The content of `<title>`, trimmed, whitespace collapsed; empty
    if missing.
-3. **Passages.** One passage per block of text (paragraph, heading, list
-   item, table cell, block quote). Text of the body that sits in no block
-   forms a block of its own. A block inside a block gives its text once: the
+3. **Passages.** One passage per block of text. These elements open a
+   block: `address`, `article`, `aside`, `blockquote`, `caption`, `dd`,
+   `details`, `dialog`, `div`, `dl`, `dt`, `fieldset`, `figcaption`,
+   `figure`, `footer`, `form`, `h1` to `h6`, `header`, `hgroup`, `hr`, `li`,
+   `main`, `nav`, `ol`, `p`, `pre`, `section`, `summary`, `table`, `tbody`,
+   `td`, `tfoot`, `th`, `thead`, `tr`, `ul`. Every other element is inline:
+   its text joins the block around it, and nothing is added between two
+   inline elements, so `<b>a</b><i>b</i>` reads `ab`. Two words that a
+   browser shows on separate lines are never joined into one. Text of the
+   body that sits in no block forms a block of its own. A block inside a block gives its text once: the
    outer block's own text is split around it. A block with no text gives no
    passage. A block longer than the passage limit is split at a sentence end
    where possible (`.`, `?` or `!` followed by whitespace or by the end of
@@ -93,9 +106,13 @@ passages, in the order of the page.
    and is not part of the extracted text. An encoding other than UTF-8
    declared in the page, by either form of `meta` (`charset`, or
    `http-equiv="Content-Type"`), or by a UTF-16 byte order mark, is an
-   explicit error at this stage (decoding it is a later stage). Invalid
+   explicit error at this stage (decoding it is a later stage). A
+   declaration that names no encoding (`charset=""`) is ignored. Invalid
    UTF-8 is an error, not a silent replacement.
-7. **Limits.** A page or a URL over its limit is an error. An empty page, or
+7. **Limits.** A page or a URL over its limit is an error, and each error
+   is told apart from the others by the error returned. A page whose
+   elements nest deeper than the depth limit is an error, returned without
+   reading the rest of the page. An empty page, or
    one holding a NUL byte, is an error. Valid UTF-8 with no tag at all is
    read as body text.
 8. **Malformed HTML.** Unclosed tags and stray closing tags do not make the
