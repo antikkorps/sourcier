@@ -38,3 +38,9 @@ fn excluded() {
     assert_eq!(doc.extracted_text, "x\ny");
     assert!(doc.title.is_empty());
 }
+
+#[test]
+fn misplaced_table_content_retains_order() {
+    let doc = document(include_bytes!("pages/foster.html"));
+    assert_eq!(doc.extracted_text, "abc\ncell\ntail");
+}

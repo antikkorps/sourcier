@@ -82,7 +82,9 @@ impl Tree {
         let mut nodes = self.nodes.borrow_mut();
         self.attach(&mut nodes, id, parent);
         let children = &mut nodes[parent].children;
-        if let Some(pos) = before.and_then(|s| children.iter().position(|&i| i == s)) {
+        // Misplaced table content repeatedly goes before the last child. A forward
+        // search would rescan every previous sibling for each insertion.
+        if let Some(pos) = before.and_then(|s| children.iter().rposition(|&i| i == s)) {
             children.insert(pos, id);
         } else {
             children.push(id);
