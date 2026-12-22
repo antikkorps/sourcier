@@ -63,7 +63,7 @@ fn uri(r: &Request) -> Result<Uri, NetError> {
         || r.host
             .bytes()
             .chain(r.path.bytes())
-            .any(|b| b.is_ascii_control() || b == b' ')
+            .any(|b| !b.is_ascii() || b.is_ascii_control() || b == b' ')
     {
         return Err(InvalidRequest);
     }
