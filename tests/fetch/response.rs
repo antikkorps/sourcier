@@ -55,3 +55,24 @@ fn document() {
     assert_eq!(d.retrieved_at, 99);
     assert_eq!(d.extracted_text, "hello");
 }
+#[test]
+fn boundaries() {
+    let mut l = limits();
+    assert_eq!((l.headers, l.addresses), (65536, 64));
+    l.extract.page = 5;
+    l.headers = 25;
+    let mut f = fake(vec![reply(404), html()]);
+    fetch(URL, 1, &l, &mut f).unwrap();
+    l.extract.page = 4;
+    assert_eq!(
+        reason(URL, &l, &mut fake(vec![reply(404), html()])),
+        Extract(ExtractError::PageTooLarge)
+    );
+    let mut r = html();
+    r.headers.push(("Date".into(), b"one".to_vec()));
+    r.headers.push(("date".into(), b"two".to_vec()));
+    assert_eq!(
+        reason(URL, &limits(), &mut fake(vec![reply(404), r])),
+        InvalidHeader
+    );
+}

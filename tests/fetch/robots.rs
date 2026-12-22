@@ -74,3 +74,36 @@ fn closed() {
         assert_eq!(f.gets.len(), 1);
     }
 }
+#[test]
+fn patterns() {
+    for (target, rule, denied) in [
+        ("/a%2fb", "/a/b", false),
+        ("/a%2fb", "/a%2Fb", true),
+        ("/abbbc", "/a*b*b*c$", true),
+        ("/abbbc", "/a*d*c$", false),
+        ("/a?b", "/a$", false),
+        ("/a?b", "/*?b$", true),
+        ("/caf%C3%A9", "/café", true),
+        ("/a*b", "/a%2Ab", true),
+        ("/a$b", "/a%24b", true),
+    ] {
+        let r = Response {
+            body: format!("User-agent: *\nDisallow: {rule}").into_bytes(),
+            ..reply(200)
+        };
+        let mut f = fake(vec![r, html()]);
+        let result = fetch(&format!("https://a.test{target}"), 1, &limits(), &mut f);
+        assert_eq!(result.is_err(), denied, "{target} {rule}");
+    }
+}
+#[test]
+fn precedence() {
+    check(b"User-agent: *\nDisallow: /p\nAllow: /", false, false);
+    check(b"User-agent: *\nAllow: /p\nDisallow: /p", false, true);
+    check(b"User-agent: *\nDisallow: /\nAllow: /p", true, false);
+    check(
+        b"User-agent: *\nDisallow: /p\nUser-agent: sourcier\nAllow: /",
+        false,
+        true,
+    );
+}

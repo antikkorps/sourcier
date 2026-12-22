@@ -42,16 +42,12 @@ pub fn fetch<T: Transport>(
     l: &FetchLimits,
     f: &mut T,
 ) -> Result<FetchedPage, FetchError<T::Error>> {
-    let mut session = Session {
-        f,
-        l,
-        pins: BTreeMap::new(),
-    };
+    let mut session = Session::new(f, l);
     let mut chain = Vec::new();
     if l.robots < 512000
         || l.headers == 0
         || l.addresses == 0
-        || crate::input::validate(b"x", "x", l.extract).is_err()
+        || crate::input::validate_limits(l.extract).is_err()
     {
         return Err(fail("<input>", Extract(ExtractError::InvalidLimits)));
     }
@@ -70,8 +66,15 @@ struct Session<'a, T> {
     l: &'a FetchLimits,
     pins: BTreeMap<String, IpAddr>,
 }
-impl<T: Transport> Session<'_, T> {
-    fn pin(&mut self, u: &Url) -> Result<SocketAddr, Refusal<T::Error>> {
+impl<'a, T: Transport> Session<'a, T> {
+    fn new(f: &'a mut T, l: &'a FetchLimits) -> Self {
+        Self {
+            f,
+            l,
+            pins: BTreeMap::new(),
+        }
+    }
+    fn port(&self, u: &Url) -> Result<u16, Refusal<T::Error>> {
         if !matches!(u.scheme(), "https" | "http")
             || !self.l.allowed.iter().any(|(s, _)| s == u.scheme())
         {
@@ -86,6 +89,10 @@ impl<T: Transport> Session<'_, T> {
         {
             return Err(Port);
         }
+        Ok(port)
+    }
+    fn pin(&mut self, u: &Url) -> Result<SocketAddr, Refusal<T::Error>> {
+        let port = self.port(u)?;
         let host = u.host_str().ok_or(InvalidUrl)?;
         if let Some(ip) = self.pins.get(host) {
             return Ok(SocketAddr::new(*ip, port));

@@ -26,7 +26,7 @@ pub fn rejects_meta(attrs: &[Attribute]) -> bool {
         .any(|(key, value)| key.trim().eq_ignore_ascii_case("charset") && unsupported(value))
 }
 
-pub fn validate(bytes: &[u8], url: &str, limits: crate::Limits) -> Result<(), ExtractError> {
+pub fn validate_limits(limits: crate::Limits) -> Result<(), ExtractError> {
     if limits.tag == 0
         || limits.depth == 0
         || limits.page == 0
@@ -35,6 +35,11 @@ pub fn validate(bytes: &[u8], url: &str, limits: crate::Limits) -> Result<(), Ex
     {
         return Err(ExtractError::InvalidLimits);
     }
+    Ok(())
+}
+
+pub fn validate(bytes: &[u8], url: &str, limits: crate::Limits) -> Result<(), ExtractError> {
+    validate_limits(limits)?;
     if url.is_empty() {
         return Err(ExtractError::EmptyUrl);
     }

@@ -20,7 +20,7 @@ fn field<'a, E>(r: &'a Response, key: &str) -> Result<Option<&'a str>, Refusal<E
     }
     Ok(Some(value))
 }
-pub(super) fn validate<E>(r: &Response, mut left: usize) -> Result<Option<&str>, Refusal<E>> {
+fn bounds<E>(r: &Response, mut left: usize) -> Result<(), Refusal<E>> {
     for (name, value) in &r.headers {
         for size in [name.len(), value.len(), 4] {
             left = left.checked_sub(size).ok_or(HeadersTooLarge)?;
@@ -32,6 +32,10 @@ pub(super) fn validate<E>(r: &Response, mut left: usize) -> Result<Option<&str>,
             return Err(InvalidHeader);
         }
     }
+    Ok(())
+}
+pub(super) fn validate<E>(r: &Response, left: usize) -> Result<Option<&str>, Refusal<E>> {
+    bounds(r, left)?;
     if field(r, "Content-Encoding")?.is_some_and(|v| !v.eq_ignore_ascii_case("identity")) {
         return Err(Encoding);
     }
@@ -42,6 +46,7 @@ pub(super) fn validate<E>(r: &Response, mut left: usize) -> Result<Option<&str>,
     {
         return Err(InvalidHeader);
     }
+    unique(r)?;
     field(r, "Content-Type")?;
     field(r, "Location")
 }
@@ -59,6 +64,9 @@ pub(super) fn page<E>(r: &Response, cap: usize) -> Result<(), Refusal<E>> {
     {
         return Err(MediaType);
     }
+    charset(parts)
+}
+fn charset<'a, E>(parts: impl Iterator<Item = &'a str>) -> Result<(), Refusal<E>> {
     let mut seen = false;
     for part in parts {
         let (key, value) = part.split_once('=').ok_or(InvalidHeader)?;
@@ -75,6 +83,32 @@ pub(super) fn page<E>(r: &Response, cap: usize) -> Result<(), Refusal<E>> {
             if !v.eq_ignore_ascii_case("utf-8") && !v.eq_ignore_ascii_case("utf8") {
                 return Err(Extract(ExtractError::UnsupportedEncoding));
             }
+        }
+    }
+    Ok(())
+}
+
+fn unique<E>(r: &Response) -> Result<(), Refusal<E>> {
+    for key in [
+        "Date",
+        "Expires",
+        "Last-Modified",
+        "ETag",
+        "Retry-After",
+        "Content-Location",
+        "Server",
+        "Age",
+        "Content-Range",
+        "Content-Disposition",
+        "Strict-Transport-Security",
+    ] {
+        if r.headers
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case(key))
+            .nth(1)
+            .is_some()
+        {
+            return Err(InvalidHeader);
         }
     }
     Ok(())

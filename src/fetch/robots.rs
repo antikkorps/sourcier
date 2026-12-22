@@ -42,7 +42,8 @@ impl Rules {
         if self.current == 0 || self.current != self.rank || !value.starts_with('/') {
             return;
         }
-        let p = pattern::normalize(value);
+        let (literal, end) = value.strip_suffix('$').map_or((value, ""), |v| (v, "$"));
+        let p = pattern::normalize(&literal.replace('$', "%24")) + end;
         let candidate = Some((p.len(), allow));
         if candidate > self.best && pattern::matches(&p, path) {
             self.best = candidate
@@ -58,7 +59,7 @@ pub(super) fn allowed(r: &Response, cap: usize, target: &str) -> bool {
             .map_or(0, |i| i + 1);
         data = &data[..end];
     }
-    let path = pattern::normalize(target);
+    let path = pattern::normalize(&target.replace('*', "%2A").replace('$', "%24"));
     let mut rules = Rules::default();
     for line in data
         .strip_prefix(b"\xef\xbb\xbf")
