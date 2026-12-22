@@ -86,7 +86,7 @@ Rust toolchain pinned in `rust-toolchain.toml`.
 
 Sourcier is dual-licensed:
 
-- under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`):
+- under the [GNU Affero General Public License v3.0](https://github.com/antikkorps/sourcier/blob/main/LICENSE) (`AGPL-3.0-only`):
   anyone may use, study, modify and share it; whoever distributes it, or lets
   users interact with a modified version over a network, must offer them its
   source under the same licence;
