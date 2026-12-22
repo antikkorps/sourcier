@@ -1,3 +1,4 @@
+mod review;
 use Refusal::*;
 use sourcier::*;
 use std::net::IpAddr;
@@ -95,7 +96,7 @@ fn gate() {
 mod address;
 #[test]
 fn replay() {
-    let mut f = fake(vec![reply(404), redirect("../q?x#z"), reply(404), html()]);
+    let mut f = fake(vec![reply(404), redirect("../q?x#z"), html()]);
     f.answers = Some(vec!["1.1.1.1".parse().unwrap()]);
     let mut g = f.clone();
     let p = fetch(URL, 7, &limits(), &mut f).unwrap();
@@ -108,13 +109,7 @@ fn replay() {
     assert_eq!(f.gets, g.gets);
     assert_eq!(
         f.calls,
-        [
-            "a.test",
-            "a.test/robots.txt",
-            "a.test/p",
-            "a.test/robots.txt",
-            "a.test/q?x"
-        ]
+        ["a.test", "a.test/robots.txt", "a.test/p", "a.test/q?x"]
     );
     for r in f.gets {
         check_request(r);
@@ -163,7 +158,12 @@ fn hops() {
         reason(URL, &l, &mut fake(vec![reply(404), reply(301)])),
         MissingLocation
     );
-    let mut f = fake((0..3).flat_map(|_| [reply(404), redirect("#x")]).collect());
+    let mut f = fake(vec![
+        reply(404),
+        redirect("#x"),
+        redirect("#x"),
+        redirect("#x"),
+    ]);
     assert_eq!(reason(URL, &l, &mut f), RedirectLimit);
     assert_eq!(f.gets.len(), 6);
 }
