@@ -43,7 +43,7 @@ errors, and rustdoc hides it in the rendered crate documentation.
 `fetch(url, time, &limits, &mut transport)` returns a complete page and
 its redirect chain. `fetch_and_extract` feeds the final URL and bytes into
 `extract`. Supply a `Transport` for resolution and single pinned GETs.
-This crate provides no network implementation. Start with
+Start with
 `FetchLimits::new(extraction_limits, max_redirects)` for HTTPS on port 443.
 Enabling HTTP lets intermediaries alter the page.
 
@@ -64,9 +64,35 @@ the limit are ignored.
 Header accounting includes four bytes per field for a colon, space and
 CRLF in addition to the name and value. The transport must bound input
 while reading, preserve individual fields and never silently trim an
-address list. Configure the resolver with the same answer cap as the
-fetch limits. No transport may redirect, re-resolve, decompress or add
+address list. No transport may redirect, re-resolve, decompress or add
 credentials on its own.
+
+## Real connections
+
+Enable `net` to build the HTTP client and TLS. It is off by default.
+Building AWS-LC needs a C compiler on Linux.
+
+```bash
+cargo run --features net --example fetch -- https://example.org/
+```
+
+Create one `NetTransport::new(Duration::from_secs(15))` per fetch. Its
+monotonic budget starts at construction and covers resolution, robots,
+redirects and every socket operation. Each system lookup runs on a separate
+thread. A stuck lookup may outlive the call, and its result is discarded.
+There are at most 64 lookups per transport. Limit concurrency at deployment.
+
+Use `fetch` or `fetch_and_extract` for untrusted URLs. Direct `get` trusts
+the supplied socket address. Each request opens one connection without
+proxies or retries. HTTPS verifies the host and certificate dates with
+the machine clock, TLS 1.2 or newer and the shipped webpki-roots list.
+Update that list when refreshing dependencies.
+
+The transport counts raw bytes across all response heads, including status
+lines and blank lines. Each head allows 128 fields. Values of one name
+retain their order. The client stops at the last chunk without processing
+trailers. Chunk size lines including extensions are limited to 8192 bytes.
+A TLS body delimited by EOF requires a close notification.
 
 ## Principles
 

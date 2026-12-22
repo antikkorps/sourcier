@@ -4,6 +4,9 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- Fetch over HTTP or verified HTTPS with the optional `net` feature,
+  `NetTransport` and the `fetch` example.
+
 - Fetch pages through a caller-supplied transport with address checks,
   redirects, robots rules and response limits using `fetch` or `fetch_and_extract`.
 
