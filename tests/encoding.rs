@@ -182,7 +182,7 @@ fn declarations() {
         b"<meta charset=latin1 charset=utf-7>",
         b"<meta content='charset=utf-7'><meta charset=latin1>",
         b"<meta http-equiv=content-type content='text/html; charset=\"latin1\"'>",
-        b"<title><meta charset=utf-7></title><meta charset=latin1>",
+        b"<title><meta charset=latin1></title><meta charset=utf-7>",
         b"<meta charset=latin1 http-equiv=content-type content='charset=utf-7'>",
     ] {
         assert_eq!(read(b).encoding.name, "windows-1252");

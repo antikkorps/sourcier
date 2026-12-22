@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 /// Inclusive input and passage limits.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
-    /// Maximum raw HTML length.
+    /// Maximum raw HTML length in bytes. Decoded UTF-8 can occupy up to three times this size.
     pub page: usize,
     /// Maximum URL length.
     pub url: usize,
@@ -81,6 +81,7 @@ pub enum ExtractError {
 }
 
 /// Extract a document from raw HTML without fetching its URL.
+/// Decoding and parsing report the first fault encountered in reading order.
 pub fn extract(
     html: &[u8],
     url: &str,

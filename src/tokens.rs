@@ -53,7 +53,8 @@ fn piece(bytes: &[u8], pending: usize) -> Result<&str, ExtractError> {
         }
     };
     let part = &bytes[..len.min(bytes.len())];
-    if part.contains(&0) {
+    if let Some(n) = part.iter().position(|&b| b == 0) {
+        str::from_utf8(&part[..n]).map_err(|_| ExtractError::InvalidUtf8)?;
         return Err(ExtractError::InvalidPage);
     }
     str::from_utf8(part).map_err(|_| ExtractError::InvalidUtf8)

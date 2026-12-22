@@ -8,8 +8,10 @@ pub enum EncodingSource {
     Mark,
     /// HTTP Content-Type charset.
     Header,
-    /// HTML declaration in the first 1024 bytes.
+    /// HTML meta declaration in the first 1024 bytes.
     Meta,
+    /// Leading XML declaration identified by its UTF-16 prefix or encoding label.
+    Xml,
     /// No declaration, so UTF-8 was required.
     Default,
 }
@@ -33,15 +35,19 @@ pub fn select<'a>(
     }
     let (label, source) = if let Some(value) = header {
         (value.as_bytes(), Header)
-    } else if let Some(value) = crate::prescan::label(&bytes[..bytes.len().min(1024)]) {
-        (value, Meta)
+    } else if bytes.starts_with(b"<\0?\0x\0") {
+        return Ok((UTF_16LE, Xml, bytes));
+    } else if bytes.starts_with(b"\0<\0?\0x") {
+        return Ok((UTF_16BE, Xml, bytes));
+    } else if let Some(declaration) = crate::prescan::label(&bytes[..bytes.len().min(1024)]) {
+        declaration
     } else {
         return Ok((UTF_8, Default, bytes));
     };
     let mut codec = Encoding::for_label_no_replacement(label)
         .filter(|&enc| enc != X_USER_DEFINED)
         .ok_or(ExtractError::UnsupportedEncoding)?;
-    if source == Meta && (codec == UTF_16LE || codec == UTF_16BE) {
+    if matches!(source, Meta | Xml) && (codec == UTF_16LE || codec == UTF_16BE) {
         codec = UTF_8;
     }
     Ok((codec, source, bytes))
