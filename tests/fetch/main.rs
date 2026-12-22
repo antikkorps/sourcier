@@ -104,6 +104,7 @@ fn replay() {
     assert_eq!(p.chain, [URL, "https://a.test/q?x"]);
     assert_eq!(p.url, p.chain[1]);
     assert_eq!(p.retrieved_at, 7);
+    assert_eq!(p.kind, PageKind::Html);
     assert_eq!(p.bytes, b"hello");
     assert_eq!(f.calls, g.calls);
     assert_eq!(f.gets, g.gets);
@@ -130,7 +131,7 @@ fn check_request(r: Request) {
                     " (+https://github.com/antikkorps/sourcier)"
                 )
             ),
-            ("Accept", "text/html"),
+            ("Accept", "text/html, text/plain;q=0.9"),
             ("Accept-Encoding", "identity")
         ]
     );
