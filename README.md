@@ -5,6 +5,9 @@ the web and returns passages with where they come from.
 
 ## Use
 
+For the command line, build with `cargo build --features cli`. See the
+[commands and JSON Lines format](docs/OUTPUT.md) for examples and limits.
+
 Sourcier extracts passages from HTML or plain text you already have. Try the
 example with a file path and its source URL. The URL is never fetched.
 
