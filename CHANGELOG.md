@@ -4,6 +4,9 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- Split oversized plain text and HTML `pre` lines at sentence or word
+  boundaries when possible.
+
 - Fetch and extract plain text as preformatted paragraphs. Report the page
   kind on `FetchedPage` and `Document` and add `extract_with_kind`.
 

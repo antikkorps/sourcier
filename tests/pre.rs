@@ -53,7 +53,7 @@ fn blank_lines_and_exact_fit() {
     let doc = read(include_bytes!("pages/pre-blank.html"), 5);
     assert_eq!(doc.extracted_text, "one\n\nb\n\n\n\n\n  cc\néé\na b c d");
     let texts: Vec<_> = doc.passages.iter().map(|p| p.text.as_str()).collect();
-    assert_eq!(texts, ["one", "b", "  cc", "éé", "a b c", " d"]);
+    assert_eq!(texts, ["one", "b", "  cc", "éé", "a b c", "d"]);
 }
 
 #[test]
@@ -93,10 +93,10 @@ fn exact_fit_keeps_blank_lines() {
 }
 
 #[test]
-fn long_line_ignores_word_boundaries() {
+fn long_line_prefers_word_boundaries() {
     let doc = read(b"<pre>a bcde</pre>", 5);
-    assert_eq!(doc.passages[0].text, "a bcd");
-    assert_eq!(doc.passages[1].text, "e");
+    assert_eq!(doc.passages[0].text, "a");
+    assert_eq!(doc.passages[1].text, "bcde");
 }
 
 #[test]

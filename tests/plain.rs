@@ -145,3 +145,31 @@ fn errors() {
         &["<p><p>"],
     );
 }
+
+#[test]
+fn oversized_lines_use_prose_cuts() {
+    for (line, limit, pieces) in [
+        ("  One. Two three\nx", 11, &["  One.", "Two three", "x"][..]),
+        ("  one   two three", 7, &["  one", "two", "three"]),
+        ("one\ttwo three", 6, &["one", "two", "three"]),
+        ("abcdefghij", 4, &["abcd", "efgh", "ij"]),
+        ("abcéxyz", 4, &["abc", "éxy", "z"]),
+        ("  word", 5, &["  ", "word"]),
+        ("  abcdef", 5, &["  abc", "def"]),
+        ("      abcdef", 4, &["    ", "  ab", "cdef"]),
+        ("one two\nx", 7, &["one two", "x"]),
+    ] {
+        let limits = Limits {
+            passage: limit,
+            ..LIMITS
+        };
+        let html = format!("<pre>{line}</pre>");
+        for d in [
+            read(line.as_bytes(), None, limits).unwrap(),
+            extract(html.as_bytes(), "url", 42, limits).unwrap(),
+        ] {
+            assert_eq!(d.extracted_text, line);
+            check(d, pieces);
+        }
+    }
+}

@@ -42,9 +42,11 @@ trailing spaces and tabs from each line and empty lines at both ends.
 Nested blocks share the same outer block, with a line break where needed
 to separate their text.
 
-Preformatted passages pack whole lines up to the byte limit. An oversized line splits
-at UTF-8 character boundaries and its last piece stays separate. Line
-breaks between passages remain in the extracted text, so use the byte
+Preformatted passages pack whole lines up to the byte limit. An oversized
+line splits at a sentence end when possible, then at whitespace. Oversized
+words split at UTF-8 character boundaries. The first piece keeps its
+indentation and the last stays separate from the next line. Whitespace
+between pieces remains in the extracted text, so use the byte
 offsets to locate a passage. Callers constructing `Passage` must supply the
 new field. Exhaustive patterns must include it or use `..`.
 
