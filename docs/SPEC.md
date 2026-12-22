@@ -152,7 +152,7 @@ Each numbered behaviour has at least one test that failed before its code
 was written; `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`
 and `cargo test` pass; the public items are documented.
 
-## Stage 2a — the rules of fetching, without the network (current)
+## Stage 2a — the rules of fetching, without the network (done)
 
 Fetching a page a stranger chose is the dangerous part of the tool: the
 address may point inside the network of whoever runs it, the answer may be
@@ -281,11 +281,115 @@ chains (loop, downgrade, towards a private address, towards a refused port),
 and `robots.txt` files that are huge, empty, not UTF-8, or written with
 `CRLF`, a byte order mark, or rules in an unusual order.
 
+## Stage 2b — the real transport (current)
+
+Stage 2a decides; stage 2b only carries. It is one implementation of the
+`Transport` trait that opens real connections, and it adds no rule about
+which page may be read: every such rule stays above the trait, where stage
+2a tested it. What this stage must guarantee is that the transport does
+exactly what it was asked and nothing more, however the server behaves.
+
+It lives behind a Cargo feature, `net`, off by default: who only extracts
+passages from bytes they already hold compiles no HTTP client and no TLS.
+
+### What it is built on
+
+The maintainer's decisions:
+
+- an HTTP client reduced to what is needed, with `rustls` for TLS. The
+  candidate is `ureq` 3 without its default features; measured that way it
+  brings 24 packages. It is kept only if the plan proves, with a test, the
+  pinning of behaviour 1 below; otherwise the plan proposes `hyper`, and
+  says what it costs;
+- the certificate authorities are the list shipped by `webpki-roots`, so
+  that the tool behaves the same on every machine. Its licence,
+  CDLA-Permissive-2.0, is let in for that crate alone (`deny.toml`);
+- the plan names the cryptography provider (`ring` or `aws-lc-rs`) with what
+  each asks of the machine that builds (a C compiler, `cmake`), and prefers
+  the one that asks least.
+
+Any other dependency is proposed in the plan, with its licence and the
+packages it brings, before it is added.
+
+### Behaviour to pin down with tests
+
+1. **Pinned.** `get` connects to the address of the request and to no other.
+   It never resolves a name: a request for a host that does not resolve,
+   with the address of the test server, succeeds. The name is used for three
+   things only: the TLS server name, the check of the certificate, and the
+   `Host` header.
+2. **No way around.** No proxy, whatever the environment says
+   (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, in either case): a test sets
+   them and shows the connection still goes to the address asked. No
+   connection kept or reused from one `get` to the next, no retry.
+3. **TLS.** For `https`: TLS 1.2 at least, the certificate checked against
+   the host name and the shipped authorities. No function, feature, variable
+   or option turns the check off. Refused, each with a test: a certificate
+   that is expired, not yet valid, for another name, self-signed, or signed
+   by an authority that is not trusted. How the tests come by a trusted
+   test authority without opening such a door in the public interface is
+   for the plan to propose.
+4. **Nothing done on its own.** A redirection is returned as the response it
+   is. No cookie stored or sent, no credential, no referrer. The body is
+   returned as received: nothing is inflated, even when the server sends a
+   `Content-Encoding` nobody asked for. Only the framing of HTTP/1.1
+   (`Content-Length`, chunked transfer) is undone. The request carries the
+   headers of the `Request` and `Host`, and no other the client would add
+   by habit.
+5. **Headers as they came.** Every header line is returned, repeats
+   included, in the order received, values as bytes: stage 2a decides on
+   them and must see what the server sent.
+6. **Bounded in size.** Headers over `header_limit` are an error. At most
+   `limit` bytes of body are returned, and `cut` says whether there were
+   more; the transport stops reading there, it does not drain the rest.
+7. **Bounded in time.** A transport is created for one call with a budget
+   of time, measured on a monotonic clock. The budget covers everything it
+   does from then on, across every `resolve` and `get`: once it is spent,
+   whatever is in progress fails with an error that says so, and so does
+   any later operation. A server that accepts and stays silent, that sends
+   one byte now and then, or that never ends its headers or its body is
+   cut by the budget, not by a timeout that each byte resets. If the
+   system's name resolution cannot be interrupted, the plan says how the
+   budget is still kept.
+   This is the one place where a clock is read. It never changes what a
+   page yields: only whether the call ends in time.
+8. **Resolution.** `resolve` returns every address the system's resolver
+   gives, in its order, IPv4 and IPv6. It does not filter: that is rule 2 of
+   stage 2a.
+9. **Errors.** One error type, with a variant for each of: resolution,
+   connection, TLS, the budget of time, headers too large, a response that
+   is not HTTP. Its text is a sentence. No panic, whatever the server sends.
+
+### Tests
+
+No test leaves the machine. Tests of this stage talk to servers they start
+themselves on the loopback address, written with the standard library, each
+playing one behaviour (silent, slow, endless, lying about its length,
+closing in the middle, answering garbage). They call the transport
+directly, since stage 2a's rules would rightly refuse a loopback address.
+One test goes through `fetch` end to end with a caller's limits that allow
+the test's port, to show the two stages fit.
+
+Tests that wait for a budget to run out use budgets of a fraction of a
+second, and the whole suite stays under a few seconds.
+
+An example, `examples/fetch.rs`, reads a URL given on the command line and
+prints its passages. It is the only code that reaches the real network, it
+is not run by the tests, and the pull request reports what it gave on a few
+real pages.
+
+### Done when
+
+Each numbered behaviour has its tests, written first; CI builds and tests
+with and without the feature; the pull request's report under "Attack your
+own work" covers at least: each hostile server above, a response with
+1xx statuses before the final one, header lines folded or without a colon,
+a `Content-Length` larger and smaller than the body, a chunked body with a
+huge or malformed chunk size, the proxy variables, and a count of the
+connections and of the name resolutions made during one `fetch`.
+
 ## Later stages (not to be started)
 
-- **Stage 2b — the real transport.** An HTTP client behind the trait, with a
-  deadline for the whole fetch, TLS, and the connection pinned to the checked
-  address. Its dependencies and their licences are the maintainer's decision.
 - **Stage 3 — other encodings and formats** (declared encodings, plain text,
   PDF).
 - **Stage 4 — finding pages for a query.** Its scope is not decided.

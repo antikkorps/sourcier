@@ -66,7 +66,8 @@ nothing. "I looked for X and found no problem" is a result worth writing.
   the tool. Everything is deterministic code: the same input gives the same
   output, byte for byte.
 - **No test reaches the network.** Pages used by tests are files in the
-  repository, written by hand for the test.
+  repository, written by hand for the test. A test may talk to a server it
+  starts itself on the loopback address; nothing leaves the machine.
 - **No code copied or adapted from another project**, whatever its licence,
   without stating its origin and licence in the pull request. Nothing under a
   copyleft licence (GPL, AGPL, LGPL, MPL) may enter, as code or as a
