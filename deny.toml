@@ -12,9 +12,10 @@ allow = [
     "Zlib",
     "Unicode-3.0",
 ]
-# The crate itself is AGPL-3.0-only: that one is the maintainer's to relicense.
+# Our own two crates are AGPL-3.0-only: those are the maintainer's to relicense.
 exceptions = [
     { allow = ["AGPL-3.0-only"], crate = "sourcier" },
+    { allow = ["AGPL-3.0-only"], crate = "indexall" },
     # The list of certificate authorities shipped with the `net` feature: a
     # permissive licence for data, let in for this crate alone.
     { allow = ["CDLA-Permissive-2.0"], crate = "webpki-roots" },

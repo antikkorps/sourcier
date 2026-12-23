@@ -1,0 +1,10 @@
+[package]
+name = "indexall"
+version = "0.0.0"
+edition = "2024"
+description = "Keeps passages and ranks them for a query of words, by a formula written down, with no dependency. Early stage: nothing to use yet."
+license = "AGPL-3.0-only"
+repository = "https://github.com/antikkorps/sourcier"
+readme = "README.md"
+keywords = ["search", "index", "ranking"]
+categories = ["text-processing"]
