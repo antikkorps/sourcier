@@ -58,7 +58,11 @@ fn an_address_that_now_leads_to_a_page_already_read_goes_out() {
     let (_, ran) = reread_from(with("/hall", OLD), |s| {
         s.pages.insert("/hall", "->/varnelle".into());
     });
-    assert!(ran.err.contains("(1 failed, 0 repeated)"), "{}", ran.err);
+    assert!(
+        ran.err.contains("(1 failed, 0 repeated, 0 without text)"),
+        "{}",
+        ran.err
+    );
     assert_eq!(
         urls(&ran),
         ["https://a.test/brask", "https://a.test/varnelle"]
@@ -75,7 +79,11 @@ fn an_address_that_leads_to_one_that_only_failed_keeps_what_it_had() {
             s.pages.insert("/brask", failed.into());
             s.pages.insert("/hall", "->/brask".into());
         });
-        assert!(ran.err.contains("(2 failed, 0 repeated)"), "{}", ran.err);
+        assert!(
+            ran.err.contains("(2 failed, 0 repeated, 0 without text)"),
+            "{}",
+            ran.err
+        );
         assert!(ran.out.contains(r#""pages":4,"#), "{failed} {}", ran.out);
     }
 }

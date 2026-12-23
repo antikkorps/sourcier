@@ -679,7 +679,7 @@ written in any language: this is how another tool takes them in.
    or what came back is not a page Sourcier reads), a failure of the
    network (4), and anything else local (1: a file that cannot be read,
    the clock, a write that fails). A closed output pipe ends the program
-   with code 1 and no message.
+   with code 1 without adding an error message.
 5. **Limits.** Every limit of the library has an option and a default
    written in `docs/OUTPUT.md`; the defaults are the ones real pages
    pass: of fifteen documentation and reference pages read on 2026-12-22, a
@@ -688,6 +688,10 @@ written in any language: this is how another tool takes them in.
    address check or the certificate check.
 6. **Nothing else.** No configuration file, no environment variable read,
    no colour, no progress display.
+7. **A page with no extracted text is reported.** With zero text bytes,
+   `fetch` and `extract` write the notice from `docs/OUTPUT.md` to standard
+   error after any `search=no` notice and before standard output. The
+   document line and success exit code stay the same.
 
 How JSON is written (by hand or with a library) and how options are parsed
 are proposed in the plan, with licences and packages. The program lives
@@ -997,6 +1001,11 @@ writing the whole file at each commit holds at that size.
    [the output document](OUTPUT.md): one line for the search, one per
    passage, with the score, the page's URL, title, time and hash, and the
    passage's place in the page's text.
+7. **A page with no extracted text counts as read.** Say so once on
+   standard error without its URL. The reading summary counts pages without
+   text, including zero. The page contributes no passages and replaces any
+   previously stored passages from that page. A reading with only such a
+   page still commits and succeeds.
 
 The program depends on `indexall`; the library does not.
 
