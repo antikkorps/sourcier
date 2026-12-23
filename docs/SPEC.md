@@ -820,11 +820,51 @@ this document, the same for every query, with no learned model. How the
 index is stored, and with which dependency if any, is to be decided before
 this stage is written in full.
 
+## Stage 5 — PDF files (decided, not started; to be detailed before it is)
+
+Decided by the maintainer on 2026-12-23, after the probe of issue 25: a
+PDF that carries text is read, and one that cannot be read is named for
+what it is, so that a caller can say it to a person in words instead of
+returning nothing or wrong text. Reading text out of images is not done.
+
+1. **What is read.** The text of each page, as written: a word cut at a
+   line end stays cut. A file whose owner set permissions but no password
+   to open it is read.
+2. **What is named, each with its own error or report**: a page that is an
+   image with no text; a page whose text cannot be trusted (text laid
+   invisibly over a scan, a font with no usable mapping to characters,
+   control or private-use characters in what comes out); a file behind a
+   password; a damaged file. An empty result is none of these by itself.
+3. **A file of mixed pages** gives the pages that are read and the list of
+   those that are not, each with its reason.
+4. **When in doubt, the page is withheld.** Quoting wrong text is worse
+   than quoting none. The rule that decides is deterministic, reads what
+   the file declares and what comes out, and uses no dictionary and no
+   model. It is measured by two numbers on a set of real files kept by the
+   maintainer: wrong text let through, which must be none, and readable
+   text withheld.
+5. **The reader.** `pdf-extract`, behind a feature of its own as the
+   network is: it reads the ordinary output of LaTeX, which `lopdf` alone
+   does not, and gives the position of each character. It bounds nothing
+   itself, so it never runs in the caller's process: a separate process,
+   stopped on a limit of time and of memory, and a limit on pages and on
+   expanded size checked before it is asked to read.
+6. **Not decided yet**: where a passage of a PDF sits (the page is part of
+   it); reading order on several columns, which the probe did not score on
+   real files; tables; right-to-left text; how the separate process is
+   bounded on each platform.
+
+What the probe found, to start the plan from: on thirteen real files, no
+page that had to be withheld passed, and the rule as probed withheld a
+third of the readable pages, among them every page of a LaTeX paper whose
+text was right. That rule is not the one to build: it has to accept that
+paper.
+
 ## Later stages (not to be started)
 
 - **The open web**, behind the same "find" interface. How it is reached is
   not decided.
-- **Other formats** (PDF first). Their dependencies are the maintainer's
+- **Other formats** after PDF. Their dependencies are the maintainer's
   decision.
 
 ## Out of scope
