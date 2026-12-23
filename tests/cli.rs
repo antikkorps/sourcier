@@ -43,7 +43,7 @@ fn reconstruct_every_page() {
         cmd.args(["--passage-bytes", "4"]);
         match sourcier::extract(&fs::read(&path).unwrap(), "u", 0, limits) {
             Ok(doc) => {
-                let notice = if doc.extracted_text.is_empty() {
+                let notice = if doc.passages.is_empty() {
                     no_text::NOTICE
                 } else {
                     ""

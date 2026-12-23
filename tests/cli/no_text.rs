@@ -16,6 +16,19 @@ fn empty_extract_reports_the_page_and_succeeds() {
 }
 
 #[test]
+fn extract_reports_a_page_with_only_spaces() {
+    let out = extract("tests/pages/only-space.html", "u")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(doc["type"], "document");
+    assert_eq!(doc["text_bytes"], 2);
+    assert_eq!(doc["after"], "\u{a0}");
+    assert_eq!(String::from_utf8(out.stderr).unwrap(), NOTICE);
+}
+
+#[test]
 fn empty_extract_reports_the_page_even_if_stdout_fails() {
     let (reader, writer) = std::io::pipe().unwrap();
     drop(reader);

@@ -44,10 +44,10 @@ Standard output includes a final LF.
 {"schema":"sourcier-v2","type":"link","url":"https://example.org/b","start":0,"end":7,"text":"Café\nB","nofollow":true}
 ```
 
-When the extracted text has zero bytes, `fetch` and `extract` write this
-sentence to standard error before writing the document. It follows the
-`search=no` sentence when both apply. Standard output and the success exit
-code are unchanged.
+When a page gives no passage (no text, or spaces only), `fetch` and
+`extract` write this sentence to standard error before writing the document.
+It follows the `search=no` sentence when both apply. Standard output and
+the success exit code are unchanged.
 
 ```text
 sourcier: the page holds no text. Its content may be put in by a script, which this tool does not run.
@@ -211,8 +211,9 @@ order in which the passages were read. `start` and `end` are byte offsets
 in the page's extracted text, as in `sourcier-v2`.
 
 During a reading, standard error gets one sentence per page that could not
-be read or that was read with zero bytes of extracted text, without its URL.
-The summary includes the count of pages without text, even when it is zero:
+be read or that gave no passage (no text, or spaces only), without its URL.
+The summary shows the count of pages with no passage as `without text`,
+even when it is zero:
 
 ```text
 sourcier: a page was not read: the request returned HTTP status 404.
@@ -220,9 +221,9 @@ sourcier: a page holds no text.
 sourcier: read 2 pages in 3 attempts (1 failed, 0 repeated, 1 without text); no link left to follow.
 ```
 
-Pages without text count as read and contribute no passages to the store.
-A previously stored page that now has no text leaves the store. A reading
-with only one page and no text still commits and succeeds.
+Pages with no passage count as read. A previously stored page that now
+gives no passage leaves the store. A reading with only one page and no
+passage still commits and succeeds.
 
 A page that fails does not fail the command. The command fails when no
 page at all could be read, with that page's code; nothing is committed

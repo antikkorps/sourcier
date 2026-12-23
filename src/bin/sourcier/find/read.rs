@@ -126,7 +126,7 @@ pub fn pages<T: ExploreTransport<Error = NetError>>(
         settle(&mut writer, &mut known, x.hops(), &event);
         match event {
             Event::Page(doc) => {
-                if doc.extracted_text.is_empty() {
+                if doc.passages.is_empty() {
                     without_text += 1;
                     let _ = writeln!(err, "sourcier: a page holds no text.");
                 }

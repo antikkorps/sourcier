@@ -3,19 +3,24 @@ use super::*;
 const EMPTY: &str = include_str!("../../../../../tests/cli/no-text.html");
 
 #[test]
-fn find_reports_one_empty_page_and_keeps_the_two_pages_with_text() {
-    let (dir, mut s) = (store(), site());
-    s.pages.insert("/varnelle", EMPTY.into());
-    let ran = find(READ, &dir, Some(&mut s));
-    assert_eq!((ran.code, ran.why.as_str()), (0, ""));
-    let stored = Scan::open(&dir, Settings::default().limits).unwrap();
-    let urls: Vec<_> = stored.pages().iter().map(|p| p.url.as_str()).collect();
-    assert_eq!(urls, ["https://a.test/", "https://a.test/brask"]);
-    assert_eq!(
-        ran.err,
-        "sourcier: a page holds no text.\n\
-         sourcier: read 3 pages in 3 attempts (0 failed, 0 repeated, 1 without text); no link left to follow.\n"
-    );
+fn find_reports_one_page_without_passages_and_keeps_the_two_pages_with_text() {
+    for body in [
+        EMPTY,
+        include_str!("../../../../../tests/pages/only-space.html"),
+    ] {
+        let (dir, mut s) = (store(), site());
+        s.pages.insert("/varnelle", body.into());
+        let ran = find(READ, &dir, Some(&mut s));
+        assert_eq!((ran.code, ran.why.as_str()), (0, ""));
+        let stored = Scan::open(&dir, Settings::default().limits).unwrap();
+        let urls: Vec<_> = stored.pages().iter().map(|p| p.url.as_str()).collect();
+        assert_eq!(urls, ["https://a.test/", "https://a.test/brask"]);
+        assert_eq!(
+            ran.err,
+            "sourcier: a page holds no text.\n\
+             sourcier: read 3 pages in 3 attempts (0 failed, 0 repeated, 1 without text); no link left to follow.\n"
+        );
+    }
 }
 
 #[test]

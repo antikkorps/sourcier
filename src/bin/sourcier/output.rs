@@ -83,7 +83,7 @@ fn notices(err: &mut impl Write, d: &Document) -> io::Result<()> {
             "sourcier: Content-Signal: search=no. Do not index this page."
         )?;
     }
-    if d.extracted_text.is_empty() {
+    if d.passages.is_empty() {
         writeln!(
             err,
             "sourcier: the page holds no text. Its content may be put in by a script, which this tool does not run."
