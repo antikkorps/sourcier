@@ -12,7 +12,7 @@ Stack: Rust 1.95, edition 2024 (`rust-toolchain.toml`); GitHub Actions.
 ## Before pushing
 
 ```bash
-cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 ```
 
 Do not push if it fails. Never `--no-verify`. Paste the test output in the
@@ -90,7 +90,7 @@ request instead of deciding alone. Do not widen the scope.
 
 ## Reserved paths
 
-`AGENTS.md`, `CLAUDE.md`, `.github/`, `Cargo.toml`, `Cargo.lock`,
+`AGENTS.md`, `CLAUDE.md`, `.github/`, `Cargo.toml`, `indexall/Cargo.toml`, `Cargo.lock`,
 `rust-toolchain.toml`, `deny.toml`, `LICENSE` and `CLA.md` are reviewed by
 the maintainer himself (`.github/CODEOWNERS`). Say so explicitly in the pull
 request when one of them changes.
