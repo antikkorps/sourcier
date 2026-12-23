@@ -277,9 +277,20 @@ fn words_and_phrases_of_one_query_are_each_counted_under_their_own_clause() {
     // A phrase written before the words, and words not in alphabetical order.
     let passages = ["sun x", "la la y", "zebra z", "apple w w w"];
     let found = any(&passages, "\"la la\" zebra sun apple");
-    assert_eq!(found.iter().map(|h| h.0).collect::<Vec<_>>(), [0, 1, 2, 3]);
-    assert_eq!(found[0].1, any(&passages, "sun")[0].1);
-    assert_eq!(found[3].1, any(&passages, "apple")[0].1);
+    // Each passage holds one clause, so it scores what that clause alone gives it.
+    let alone = |text: &str| any(&passages, text)[0];
+    let mut expected = [
+        alone("sun"),
+        alone("\"la la\""),
+        alone("zebra"),
+        alone("apple"),
+    ];
+    expected.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    assert_eq!(found, expected);
+    assert_eq!(
+        expected.iter().map(|h| h.0).collect::<Vec<_>>(),
+        [0, 2, 1, 3]
+    );
     let all = ask(
         &["zebra sun", "zebra apple la la", "la la sun apple zebra"],
         "\"la la\" zebra sun apple",
