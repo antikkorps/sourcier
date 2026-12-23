@@ -69,26 +69,34 @@ impl Tree {
     }
 
     fn insert(&self, parent: usize, before: Option<usize>, child: NodeOrText<usize>) {
-        let id = match child {
-            NodeOrText::AppendNode(id) => {
-                self.remove_from_parent(&id);
-                id
-            }
-            NodeOrText::AppendText(text) => self.push(Node {
-                text: text.to_string(),
-                ..Node::default()
-            }),
-        };
-        let mut nodes = self.nodes.borrow_mut();
-        self.attach(&mut nodes, id, parent);
-        let children = &mut nodes[parent].children;
-        // Misplaced table content repeatedly goes before the last child. A forward
-        // search would rescan every previous sibling for each insertion.
-        if let Some(pos) = before.and_then(|s| children.iter().rposition(|&i| i == s)) {
-            children.insert(pos, id);
-        } else {
-            children.push(id);
+        if let NodeOrText::AppendNode(id) = &child {
+            self.remove_from_parent(id);
         }
+        let mut nodes = self.nodes.borrow_mut();
+        let children = &nodes[parent].children;
+        // Misplaced table content repeatedly goes before the last child.
+        let pos = before
+            .and_then(|s| children.iter().rposition(|&i| i == s))
+            .unwrap_or(children.len());
+        let id = match child {
+            NodeOrText::AppendNode(id) => id,
+            NodeOrText::AppendText(text) => {
+                // html5ever can emit a separate token for every line ending.
+                if let Some(&prev) = children[..pos].last()
+                    && !nodes[prev].text.is_empty()
+                {
+                    nodes[prev].text.push_str(&text);
+                    return;
+                }
+                nodes.push(Node {
+                    text: text.to_string(),
+                    ..Node::default()
+                });
+                nodes.len() - 1
+            }
+        };
+        self.attach(&mut nodes, id, parent);
+        nodes[parent].children.insert(pos, id);
     }
 }
 

@@ -105,3 +105,30 @@ fn referenced_crlf_is_one_break() {
     let doc = read(b"<pre>a&#13;&#10;b</pre>", 5);
     assert_eq!(doc.extracted_text, "a\nb");
 }
+
+// Run in isolation so other tests do not compete for CPU or memory.
+#[test]
+#[ignore = "cargo test --release --test pre line_end_cost -- --ignored"]
+fn line_end_cost() {
+    fn best(pattern: &str) -> std::time::Duration {
+        let html = format!("<pre>{}", pattern.repeat(256 * 1024));
+        (0..7)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                drop(read(html.as_bytes(), html.len()));
+                start.elapsed()
+            })
+            .min()
+            .unwrap()
+    }
+
+    // Allow for per-token work in html5ever, but stay below the reported 50x.
+    let letters = best("x");
+    for pattern in ["\n", "\r"] {
+        let lines = best(pattern);
+        assert!(
+            lines < letters * 25,
+            "{pattern:?} took {lines:?}, letters took {letters:?}"
+        );
+    }
+}

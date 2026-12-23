@@ -110,3 +110,28 @@ pub fn parse(
     parser.end();
     parser.sink.builder.sink.finish()
 }
+
+#[test]
+fn line_ends_cost_one_text_node_like_letters() {
+    let count = |tag: &str, ch: &str| {
+        let html = format!("<{tag}>{}", ch.repeat(4096));
+        let limits = Limits {
+            page: html.len(),
+            url: 64,
+            passage: 256,
+            depth: 64,
+            tag: 1024,
+            links: 100,
+        };
+        let nodes = parse(html.as_bytes(), limits, encoding_rs::UTF_8).unwrap();
+        nodes.iter().filter(|n| !n.text.is_empty()).count()
+    };
+    assert_eq!(count("table", "&amp;"), 1);
+    for tag in ["pre", "body", "head", "table"] {
+        let letters = count(tag, "x");
+        assert_eq!(letters, 1);
+        for ch in ["\n", "\r"] {
+            assert_eq!(count(tag, ch), letters, "{tag} {ch:?}");
+        }
+    }
+}
