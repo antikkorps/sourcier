@@ -8,15 +8,36 @@ pub struct Hit {
     pub score: u64,
 }
 
-/// How many times a clause occurs in a passage's words; overlapping
-/// occurrences of a phrase each count.
-fn occurrences<T: PartialEq>(found: &[T], clause: &[T]) -> u64 {
-    found.windows(clause.len()).filter(|w| *w == clause).count() as u64
+/// How many times a phrase occurs in a passage's words; overlapping
+/// occurrences each count.
+fn occurrences<T: PartialEq>(found: &[T], phrase: &[T]) -> u64 {
+    found.windows(phrase.len()).filter(|w| *w == phrase).count() as u64
+}
+
+/// The clauses of one word, sorted, each with its place among the clauses:
+/// a passage's word is then looked up once, whatever the query's length.
+fn singles<T: Ord>(clauses: &[Vec<T>]) -> Vec<(&T, usize)> {
+    let mut found = Vec::new();
+    for (i, clause) in clauses.iter().enumerate() {
+        if let [word] = clause.as_slice() {
+            found.push((word, i));
+        }
+    }
+    found.sort();
+    found
 }
 
 /// A passage's number of words and, per clause, its occurrences.
-fn tally<T: PartialEq>(found: &[T], clauses: &[Vec<T>]) -> (u64, Vec<u64>) {
-    let counts = clauses.iter().map(|c| occurrences(found, c)).collect();
+fn tally<T: Ord>(found: &[T], clauses: &[Vec<T>], singles: &[(&T, usize)]) -> (u64, Vec<u64>) {
+    let mut counts = vec![0; clauses.len()];
+    for word in found {
+        if let Ok(at) = singles.binary_search_by(|(single, _)| (*single).cmp(word)) {
+            counts[singles[at].1] += 1;
+        }
+    }
+    for (count, phrase) in counts.iter_mut().zip(clauses).filter(|(_, c)| c.len() > 1) {
+        *count = occurrences(found, phrase);
+    }
     (found.len() as u64, counts)
 }
 
@@ -93,13 +114,17 @@ fn score(
 
 /// The best `hits` among passages already read as words, whatever a word
 /// is made of: text, or a number standing for it.
-pub(crate) fn rank_words<T: PartialEq>(
+pub(crate) fn rank_words<T: Ord>(
     passages: &[Vec<T>],
     clauses: &[Vec<T>],
     all: bool,
     hits: usize,
 ) -> Result<Vec<Hit>, Error> {
-    let tallies: Vec<_> = passages.iter().map(|p| tally(p, clauses)).collect();
+    let singles = singles(clauses);
+    let tallies: Vec<_> = passages
+        .iter()
+        .map(|p| tally(p, clauses, &singles))
+        .collect();
     let total = tallies.iter().map(|t| t.0).sum::<u64>();
     let weights = weights(&tallies, clauses.len())?;
     let mut best = Vec::new();

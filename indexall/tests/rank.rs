@@ -272,4 +272,20 @@ fn a_clause_found_counts_for_one_billionth_at_least() {
             score: 1
         }
     );
+
+fn words_and_phrases_of_one_query_are_each_counted_under_their_own_clause() {
+    // A phrase written before the words, and words not in alphabetical order.
+    let passages = ["sun x", "la la y", "zebra z", "apple w w w"];
+    let found = any(&passages, "\"la la\" zebra sun apple");
+    assert_eq!(found.iter().map(|h| h.0).collect::<Vec<_>>(), [0, 1, 2, 3]);
+    assert_eq!(found[0].1, any(&passages, "sun")[0].1);
+    assert_eq!(found[3].1, any(&passages, "apple")[0].1);
+    let all = ask(
+        &["zebra sun", "zebra apple la la", "la la sun apple zebra"],
+        "\"la la\" zebra sun apple",
+        Match::All,
+        5,
+    )
+    .unwrap();
+    assert_eq!(all.iter().map(|h| h.passage).collect::<Vec<_>>(), [2]);
 }
