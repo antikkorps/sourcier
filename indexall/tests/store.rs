@@ -477,3 +477,64 @@ fn a_page_replaced_is_not_counted_twice_and_a_url_is_compared_whole() {
         })
     );
 }
+
+#[test]
+fn a_store_answers_exactly_as_the_passages_ranked_one_by_one() {
+    // The words are read once when the store is opened: nothing may differ
+    // from reading every passage again at each query.
+    let texts: Vec<String> = (0..300)
+        .map(|i| {
+            format!(
+                "the {} of ÉTÉ {} la la {}",
+                ["sun", "lake", "river"][i % 3],
+                i % 7,
+                "pad ".repeat(i % 5)
+            )
+        })
+        .collect();
+    let pages: Vec<Page> = texts
+        .chunks(4)
+        .enumerate()
+        .map(|(i, c)| {
+            page(
+                &format!("p{i}"),
+                &c.iter().map(String::as_str).collect::<Vec<_>>(),
+            )
+        })
+        .collect();
+    let scan = open(&committed(&pages));
+    let all: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let s = Settings::default();
+    for (text, mode) in [
+        ("sun", Match::Any),
+        ("the sun of été", Match::Any),
+        ("lake 3", Match::All),
+        ("\"la la\"", Match::Any),
+        ("\"of été 6\" river", Match::Any),
+        ("nowhere", Match::Any),
+        ("nowhere sun", Match::All),
+        ("\"sun nowhere\"", Match::Any),
+    ] {
+        let expected = indexall::rank(
+            &all,
+            &indexall::Query::parse(text, mode, &s).unwrap(),
+            20,
+            &s,
+        )
+        .unwrap();
+        let found = scan.search(text, mode, 20).unwrap();
+        let got: Vec<(&str, u64)> = found
+            .iter()
+            .map(|f| (f.passage.text.as_str(), f.score))
+            .collect();
+        let want: Vec<(&str, u64)> = expected.iter().map(|h| (all[h.passage], h.score)).collect();
+        assert_eq!(got, want, "{text}");
+    }
+    assert_eq!(
+        scan.search("sun", Match::Any, 0).err(),
+        Some(Error::HitsOutOfRange {
+            limit: 100,
+            asked: 0
+        })
+    );
+}

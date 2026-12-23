@@ -1,5 +1,7 @@
 use super::{FILE, Page, Passage, format};
-use crate::{Accents, Error, Limits, Match, Query, Settings, rank};
+use crate::rank::{check_hits, rank_words};
+use crate::{Accents, Error, Limits, Match, Query, Settings, words};
+use std::collections::HashMap;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
@@ -17,7 +19,16 @@ pub struct Found<'a> {
 pub struct Scan {
     settings: Settings,
     pages: Vec<Page>,
+    /// Each word met, with the number that stands for it. Only looked up,
+    /// never walked: its order cannot reach a result.
+    known: HashMap<String, u32>,
+    /// Each passage's words as numbers, in reading order, read once here
+    /// rather than at every query.
+    read: Vec<Vec<u32>>,
 }
+
+/// A number no word of the store has: a query's word that is nowhere.
+const NOWHERE: u32 = u32::MAX;
 
 impl Scan {
     /// Reads the store's committed state, by its own accent rule.
@@ -41,9 +52,20 @@ impl Scan {
             Ok(_) => fs::read(&path).map_err(io("reading the store"))?,
         };
         let (pages, accents) = format::decode(&bytes, &limits)?;
+        let (mut known, mut read) = (HashMap::new(), Vec::new());
+        for passage in pages.iter().flat_map(|p| &p.passages) {
+            let numbered = words(&passage.text, accents).into_iter().map(|w| {
+                let next = known.len() as u32;
+                *known.entry(w).or_insert(next)
+            });
+            read.push(numbered.collect());
+        }
+        let settings = Settings { accents, limits };
         Ok(Self {
-            settings: Settings { accents, limits },
+            settings,
             pages,
+            known,
+            read,
         })
     }
 
@@ -58,19 +80,27 @@ impl Scan {
 
     /// The best `hits` passages for `text`, best first, by reading every one.
     pub fn search(&self, text: &str, mode: Match, hits: usize) -> Result<Vec<Found<'_>>, Error> {
+        check_hits(hits, &self.settings)?;
         let query = Query::parse(text, mode, &self.settings)?;
+        let number = |w: &String| self.known.get(w).copied().unwrap_or(NOWHERE);
+        let clauses: Vec<Vec<u32>> = query
+            .clauses()
+            .iter()
+            .map(|c| c.iter().map(number).collect())
+            .collect();
+        let ranked = rank_words(&self.read, &clauses, mode == Match::All, hits)?;
         let all: Vec<(&Page, &Passage)> = self
             .pages
             .iter()
             .flat_map(|page| page.passages.iter().map(move |p| (page, p)))
             .collect();
-        let texts: Vec<&str> = all.iter().map(|(_, p)| p.text.as_str()).collect();
-        let ranked = rank(&texts, &query, hits, &self.settings)?;
-        let found = |hit: &crate::Hit| Found {
-            page: all[hit.passage].0,
-            passage: all[hit.passage].1,
-            score: hit.score,
-        };
-        Ok(ranked.iter().map(found).collect())
+        Ok(ranked
+            .iter()
+            .map(|hit| Found {
+                page: all[hit.passage].0,
+                passage: all[hit.passage].1,
+                score: hit.score,
+            })
+            .collect())
     }
 }

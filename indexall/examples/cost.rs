@@ -1,77 +1,67 @@
-//! Time of a scan at doubling sizes, for the pull request's report. Not a test.
-use indexall::{Limits, Match, Query, Settings, rank};
+//! Time of a query on a store at doubling sizes, for a pull request's
+//! report: `cargo run --release -p indexall --example cost`. Not a test.
+use indexall::{Limits, Match, Page, Passage, Scan, Settings, Writer};
 use std::time::Instant;
 
-/// A query far over the word limit is refused in time proportional to its length.
-fn refusals() {
-    let limits = Limits {
-        query_bytes: 1 << 20,
-        ..Limits::default()
+fn pages(size: usize) -> Vec<Page> {
+    // 24 words a passage: "the" in each, "sun" in a tenth, the rest from 5,000 words.
+    let text = |i: usize| {
+        let mut t = String::from(if i.is_multiple_of(10) {
+            "the sun "
+        } else {
+            "the "
+        });
+        (0..22).for_each(|j| t.push_str(&format!("w{} ", (i * 31 + j * 17) % 5000)));
+        t
     };
-    let s = Settings {
-        limits,
-        ..Settings::default()
+    let passage = |i: usize| {
+        let text = text(i);
+        Passage {
+            start: 0,
+            end: text.len() as u64,
+            text,
+            preformatted: false,
+        }
     };
-    for count in [2_000, 4_000, 8_000, 16_000] {
-        let text: String = (0..count).map(|i| format!("w{i:05} ")).collect();
-        let t = Instant::now();
-        let refused = Query::parse(&text, Match::Any, &s).is_err();
-        println!(
-            "{count} words refused ({refused}): {:.2} ms",
-            t.elapsed().as_secs_f64() * 1e3
-        );
-    }
-}
-
-/// Every passage holds the 32 words asked for: every clause is scored everywhere.
-fn dense() {
-    let s = Settings::default();
-    let words: String = (0..32).map(|j| format!("w{j} ")).collect();
-    for size in [25_000usize, 50_000, 100_000] {
-        let texts: Vec<String> = (0..size).map(|i| format!("{words}x{}", i % 7)).collect();
-        let passages: Vec<&str> = texts.iter().map(String::as_str).collect();
-        let q = Query::parse(&words, Match::Any, &s).unwrap();
-        let t = Instant::now();
-        let hits = rank(&passages, &q, 3, &s).unwrap();
-        println!(
-            "{size} dense 32 words: {:.1} ms, first {:?}",
-            t.elapsed().as_secs_f64() * 1e3,
-            hits.iter()
-                .map(|h| (h.passage, h.score))
-                .collect::<Vec<_>>()
-        );
-    }
+    (0..size)
+        .map(|i| Page {
+            url: format!("https://example.invalid/{i}"),
+            title: String::new(),
+            retrieved_at: 0,
+            page_sha256: "0".repeat(64),
+            passages: vec![passage(i)],
+        })
+        .collect()
 }
 
 fn main() {
-    refusals();
-    dense();
     let limits = Limits {
-        passages: 1_000_000,
+        passages: 400_000,
+        store_bytes: 1 << 30,
         ..Limits::default()
     };
-    let s = Settings {
+    let settings = Settings {
         limits,
         ..Settings::default()
     };
-    let vocabulary: Vec<String> = (0..5000).map(|i| format!("w{i}")).collect();
-    for size in [12_500usize, 25_000, 50_000, 100_000, 200_000] {
-        // 24 words per passage; "the" in each, "sun" in a tenth, one rare word.
-        let texts: Vec<String> = (0..size)
-            .map(|i| {
-                let mut t = String::from("the ");
-                if i % 10 == 0 {
-                    t.push_str("sun ");
-                }
-                for j in 0..22 {
-                    t.push_str(&vocabulary[(i * 31 + j * 17) % 5000]);
-                    t.push(' ');
-                }
-                t
-            })
-            .collect();
-        let passages: Vec<&str> = texts.iter().map(String::as_str).collect();
-        let common: String = (0..32).map(|j| format!("w{} ", j * 3)).collect();
+    let common: String = (0..32).map(|j| format!("w{} ", j * 3)).collect();
+    for size in [50_000, 100_000, 200_000] {
+        let dir = std::env::temp_dir().join(format!("indexall-cost-{size}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut writer = Writer::open(&dir, &settings).unwrap();
+        pages(size)
+            .into_iter()
+            .for_each(|p| writer.replace(p).unwrap());
+        let t = Instant::now();
+        writer.commit().unwrap();
+        let commit = t.elapsed();
+        let t = Instant::now();
+        let scan = Scan::open(&dir, limits).unwrap();
+        println!(
+            "{size}: commit {:.0} ms, open {:.0} ms",
+            commit.as_secs_f64() * 1e3,
+            t.elapsed().as_secs_f64() * 1e3
+        );
         for (name, text) in [
             ("rare", "w4999"),
             ("tenth", "sun"),
@@ -79,14 +69,14 @@ fn main() {
             ("32 words", common.as_str()),
             ("phrase", "\"the sun\""),
         ] {
-            let q = Query::parse(text, Match::Any, &s).unwrap();
             let t = Instant::now();
-            let hits = rank(&passages, &q, 3, &s).unwrap();
+            let found = scan.search(text, Match::Any, 3).unwrap();
             println!(
-                "{size} {name}: {:.1} ms, {} hits",
+                "  {name}: {:.1} ms, {} found",
                 t.elapsed().as_secs_f64() * 1e3,
-                hits.len()
+                found.len()
             );
         }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
