@@ -29,6 +29,8 @@ streaming documents in breadth-first order or taking one step at a time.
 
 For the command line, build with `cargo build --features cli`. See the
 [commands and JSON Lines format](docs/OUTPUT.md) for examples and limits.
+`sourcier find QUERY --store DIR --from URL` reads the pages of a site and
+returns the passages that best match the query, each with its source.
 
 Sourcier extracts passages from HTML or plain text you already have. Try the
 example with a file path and its source URL. The URL is never fetched.

@@ -2,7 +2,7 @@ use sourcier::{Document, EncodingSource, PageKind};
 use std::fmt::{self, Display, Formatter, Write as _};
 use std::io::{self, Write};
 
-struct Json<'a>(&'a str);
+pub struct Json<'a>(pub &'a str);
 impl Display for Json<'_> {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_char('"')?;

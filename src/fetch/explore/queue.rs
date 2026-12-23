@@ -100,6 +100,11 @@ impl<T: ExploreTransport> Explorer<'_, T> {
     pub fn pending(&self) -> impl Iterator<Item = &Candidate> {
         self.queue.items.values()
     }
+    /// Page addresses the last step went through, in order: the candidate,
+    /// then each redirect followed. One already tried earlier is not listed.
+    pub fn hops(&self) -> &[String] {
+        &self.s.hops
+    }
     /// Free a pending slot. A later discovery can offer the URL again.
     pub fn discard(&mut self, id: usize) -> bool {
         let found = self.queue.take(id).is_some();

@@ -134,3 +134,33 @@ fn seed_budget() {
     );
     assert_eq!((r.scheme, r.port, r.invalid_url), (1, 1, 1));
 }
+
+#[test]
+fn a_step_says_every_page_address_it_went_through() {
+    let mut s = Site::default();
+    s.add("a.test/", 302, "/mid");
+    s.add("a.test/mid", 302, "/new");
+    s.add("a.test/new", 200, "<a href=/gone>x</a><a href=/back>y</a>");
+    s.add("a.test/back", 302, "/new");
+    let mut x = Explorer::new(&[A], 0, opts(), &mut s).unwrap();
+    assert!(x.hops().is_empty());
+    let mut steps = vec![];
+    loop {
+        let oldest = x.pending().next().map(|c| c.id);
+        let Some(id) = oldest else { break };
+        let event = x.step(id).unwrap();
+        steps.push((matches!(event, Event::Page(_)), x.hops().to_vec()));
+    }
+    // Robots files are not pages; an address already tried is not gone through again.
+    assert_eq!(
+        steps,
+        [
+            (
+                true,
+                vec![A.to_owned(), format!("{A}mid"), format!("{A}new")]
+            ),
+            (false, vec![format!("{A}gone")]),
+            (false, vec![format!("{A}back")]),
+        ]
+    );
+}

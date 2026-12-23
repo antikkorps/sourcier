@@ -27,6 +27,8 @@ pub(super) struct State {
     pub touched: Vec<String>,
     pub retired: Vec<String>,
     pub chain: BTreeSet<String>,
+    /// Page addresses of the step in progress, in the order gone through.
+    pub hops: Vec<String>,
     pub maps: VecDeque<Url>,
     pub known: BTreeSet<String>,
     pub mapping: bool,
@@ -89,6 +91,7 @@ impl<T: ExploreTransport> policy::Gate<T> for Guard<'_> {
                 return Err(Refusal::Exploration(Restriction::Visited));
             }
             s.touched.push(key(u));
+            s.hops.push(u.as_str().into());
             if s.chain.insert(h.into()) {
                 if s.full(h, self.1) {
                     s.report.host_limit += 1;

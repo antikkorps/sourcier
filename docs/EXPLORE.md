@@ -40,7 +40,8 @@ let report = x.finish();
 
 Here `choose` returns the ID of a pending candidate or ends the run.
 Use `discard(id)` to free a slot. The URL can be discovered again.
-An unknown or stale ID returns `None` without doing work. A redirect can
+An unknown or stale ID returns `None` without doing work. After a step,
+`hops()` lists the page addresses it went through, redirects included. A redirect can
 consume another pending URL. Inspect the pending list again after each step.
 Automatic exploration uses the oldest ID first, seeds first at depth zero,
 then links in document order. Both modes skip links marked nofollow, ugc

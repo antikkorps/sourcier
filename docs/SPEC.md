@@ -964,6 +964,45 @@ written again, nothing is left to recover.
 Not decided: from what size an index replaces the scan, and whether
 writing the whole file at each commit holds at that size.
 
+#### The command (second part of 4c; decided on the plan of issue 58)
+
+`sourcier find QUERY --store DIR [--from URL]` joins the two halves.
+
+1. **Reading, then asking.** With `--from`, pages are read from that URL
+   by the exploration of stage 4b, each handed to the store as extraction
+   gave it, and committed together at the end. Then the query is asked of
+   the store as committed. Without `--from` the command only asks, and
+   touches no network.
+2. **The reading does not look at the query.** Pages are tried oldest
+   first: the starting page, its links in page order, then theirs. Which
+   link is worth following for a question is not decided by this tool.
+3. **What a site refuses or no longer serves is not kept.** A page read
+   under `search=no` is not put in the store, and is taken out of it if an
+   earlier run kept it. An address a run goes through, a redirect's
+   middle included, loses what it had when the page moved (it is kept
+   under where it is now), when it became the copy of a page already read
+   in the run (kept under the first address), or when the site answers
+   404 or 410. So does an address that leads to one the run already
+   settled in one of these ways. Any other failure leaves it as it was,
+   and so does leading to an address that only failed: tried is not
+   settled. An address no run tries again keeps what it had: a known limit.
+4. **Nothing is chosen silently.** The store's directory is given by the
+   caller. One limit holds for a passage on both sides: the one extraction
+   cuts by is the one the store accepts.
+5. **A page that fails does not fail the reading**; it is said on standard
+   error. A reading that gave no page fails, commits nothing, and leaves
+   the store as it was. A store that refuses a page (a limit passed) stops
+   the reading the same way.
+6. **Output**: its own schema, `sourcier-find-v1`, described in
+   [the output document](OUTPUT.md): one line for the search, one per
+   passage, with the score, the page's URL, title, time and hash, and the
+   passage's place in the page's text.
+
+The program depends on `indexall`; the library does not.
+
+Not in this part: several starting URLs, sitemaps, depth and per-host
+bounds on the command line; a measure of the ranking on real sites.
+
 ## Stage 5 — PDF files (decided, not started; to be detailed before it is)
 
 Decided by the maintainer on 2026-12-23, after the probe of issue 25: a

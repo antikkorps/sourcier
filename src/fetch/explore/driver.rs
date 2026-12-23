@@ -85,6 +85,7 @@ impl<'a, T: ExploreTransport> Explorer<'a, T> {
         let c = self.queue.take(id)?;
         self.s.seed = c.depth == 0;
         self.s.chain.clear();
+        self.s.hops.clear();
         self.s.report.attempts += 1;
         self.t.begin_page(self.s.deadline);
         let result = self.read(&c);

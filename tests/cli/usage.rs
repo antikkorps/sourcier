@@ -61,7 +61,7 @@ fn usage_messages() {
         ("fetch", "fetch requires a URL"),
         ("extract", "extract requires a file"),
         ("fetch u v", "fetch accepts only one URL"),
-        ("other", "expected the command fetch or extract"),
+        ("other", "expected the command fetch, extract or find"),
     ]);
 }
 
