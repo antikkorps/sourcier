@@ -1,5 +1,6 @@
 use super::{FILE, LOCK, Page, SCRATCH, format};
 use crate::{Error, Settings};
+use std::collections::HashMap;
 use std::fs::{self, File, TryLockError};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -16,7 +17,13 @@ fn io(doing: &'static str) -> impl Fn(std::io::Error) -> Error {
 pub struct Writer {
     dir: PathBuf,
     settings: Settings,
-    pages: Vec<Page>,
+    /// In reading order; a page replaced or removed leaves a hole until
+    /// the next commit, so that neither costs a pass over the others.
+    pages: Vec<Option<Page>>,
+    /// Where each live page is. Only looked up, never walked.
+    at: HashMap<String, usize>,
+    /// The live passages, counted as pages come and go.
+    passages: usize,
     // Held, never read: the system frees the lock when the handle closes,
     // the process being killed included.
     _lock: File,
@@ -105,41 +112,54 @@ impl Writer {
                 pages
             }
         };
-        Ok(Self {
+        let mut writer = Self {
             dir: dir.into(),
             settings: *settings,
-            pages,
+            pages: Vec::new(),
+            at: HashMap::new(),
+            passages: 0,
             _lock,
-        })
+        };
+        pages.into_iter().for_each(|page| writer.put(page));
+        Ok(writer)
+    }
+
+    fn put(&mut self, page: Page) {
+        self.passages += page.passages.len();
+        self.at.insert(page.url.clone(), self.pages.len());
+        self.pages.push(Some(page));
     }
 
     /// Puts a page last, in place of what was kept under the same URL. A
     /// page with no passage is taken out.
     pub fn replace(&mut self, page: Page) -> Result<(), Error> {
         valid(&page, &self.settings)?;
-        let others = self.pages.iter().filter(|p| p.url != page.url);
-        let passages = others.map(|p| p.passages.len()).sum::<usize>() + page.passages.len();
+        let old = self.at.get(&page.url).and_then(|&i| self.pages[i].as_ref());
+        let passages = self.passages - old.map_or(0, |p| p.passages.len()) + page.passages.len();
         let limit = self.settings.limits.passages;
         if passages > limit {
             return Err(Error::TooManyPassages { limit, passages });
         }
         self.remove(&page.url);
         if !page.passages.is_empty() {
-            self.pages.push(page);
+            self.put(page);
         }
         Ok(())
     }
 
     /// Takes out the page read at `url`, if there is one.
     pub fn remove(&mut self, url: &str) {
-        self.pages.retain(|p| p.url != url);
+        if let Some(page) = self.at.remove(url).and_then(|i| self.pages[i].take()) {
+            self.passages -= page.passages.len();
+        }
     }
 
     /// Makes what was given the store's state, whole: written beside the
     /// old file, flushed to the disk, then renamed over it. The rename is
     /// the commit; before it the old state stands, after it the new one.
     pub fn commit(&mut self) -> Result<(), Error> {
-        let bytes = format::encode(&self.pages, self.settings.accents, &self.settings.limits)?;
+        let live: Vec<&Page> = self.pages.iter().flatten().collect();
+        let bytes = format::encode(&live, self.settings.accents, &self.settings.limits)?;
         let scratch = self.dir.join(SCRATCH);
         let mut file = File::create(&scratch).map_err(io("creating the scratch file"))?;
         file.write_all(&bytes)

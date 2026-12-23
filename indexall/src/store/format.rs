@@ -15,7 +15,7 @@ fn put(out: &mut Vec<u8>, text: &str) {
 }
 
 /// The whole store as bytes, refused when over the limit.
-pub(crate) fn encode(pages: &[Page], accents: Accents, limits: &Limits) -> Result<Vec<u8>, Error> {
+pub(crate) fn encode(pages: &[&Page], accents: Accents, limits: &Limits) -> Result<Vec<u8>, Error> {
     let mut out = Vec::from(MAGIC);
     out.extend(FORMAT.to_le_bytes());
     let (a, b, c) = char::UNICODE_VERSION;
