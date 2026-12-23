@@ -749,7 +749,7 @@ The command line prints the links as lines of their own
 for their length on the document line: a new schema name, `sourcier-v2`, on
 every line. A plain text has no links.
 
-### Stage 4b — exploring from a page (current)
+### Stage 4b — exploring from a page (done)
 
 Given starting URLs, read them and the pages their links lead to, within
 limits, and hand each document to the caller as it is read.
@@ -856,6 +856,81 @@ What the plan of this stage starts from:
 7. **Bounded**: a query has a limit on its bytes and on its words; a word
    held by most passages is answered within the stage's time rule or
    refused, not left to run.
+
+#### The rules of the scan (first part of 4c; decided on the plan of issue 53)
+
+**A word** is a maximal run of characters the Rust standard library calls
+alphanumeric (Unicode 17.0.0: a build with another version is refused, not
+read differently), each put in lower case by the library's full mapping,
+with no locale. Everything else separates words: spaces, punctuation,
+apostrophes straight or curly, hyphens, underscores. A combining mark
+(U+0300 to U+036F) that follows a word's character stays in the word. So
+`B2B` is one word, `3.14` two, `l'été` two, and a run of a script written
+without spaces is one word: a known limit, not a choice. No stemming, no
+list of ignored words.
+
+**Accents** are a setting of the store, the same for its passages and for
+every query. *Fold*, the default: a Latin letter with a diacritic, from
+U+00C0 to U+017F, is read as its base letter; `æ` is `ae`, `œ` is `oe`,
+`ß` is `ss`, `ø` is `o`, `đ` is `d`, `ł` is `l`, and so on by a table
+written in the code; a combining mark after a Latin letter is dropped.
+Nothing outside Latin is folded. *Keep* compares the lower-cased characters
+as they are.
+
+**A query** is one string. A run between two double quotes is a phrase:
+its words, in order and next to each other in one passage. A word outside
+quotes is a clause of one word. The same clause written twice counts once.
+A quote left open, a phrase with no word, and a query with no word are
+errors. Nothing else is syntax: `?`, `*`, `AND` are a separator, a
+separator and a word. *Any*, the default: a passage matches when it holds
+at least one clause. *All*: when it holds every clause. A query has a
+limit on its bytes and on its words (1,024 and 32 by default), checked
+before anything else.
+
+**The score** of a passage is the sum, over the clauses it holds, of
+
+    idf × 2.2 f / (f + 1.2 (0.25 + 0.75 L / A))
+
+where `f` is the number of times the clause occurs in the passage
+(overlapping occurrences of a phrase each count), `L` the number of words
+of the passage, `A` the mean of `L` over all the passages, and
+
+    idf = ln(1 + (N − n + 0.5) / (n + 0.5)) = ln((2N + 2) / (2n + 1))
+
+with `N` the number of passages and `n` the number of those that hold the
+clause. This is BM25 with `k1 = 1.2` and `b = 0.75`, in the form whose idf
+is never zero or negative: a clause found never lowers a score, and a word
+every passage holds still counts, less than any rarer one.
+
+**The same score on every machine.** No floating point. Scores are whole
+numbers of billionths.
+
+- `ln(p / q)`, for whole `p ≥ q ≥ 1`: let `e` be the largest whole number
+  with `q × 2^e ≤ p` and `d = q × 2^e`. In units of 10⁻¹⁵, every division
+  rounded down: `z = (p − d) / (p + d)`; `s` is the sum of `z^j / j` for
+  odd `j` from 1 to 35, each power got from the one before by two
+  multiplications by `z`; the result is `2s`, plus `e` times the same
+  computed for `p = 2, q = 1`. It is then rounded to billionths, halves up.
+- A clause's part is `idf × 44 f T / (20 f T + 6 T + 18 L N)`, with `T` the
+  sum of `L` over all the passages, rounded to billionths, halves up, once.
+  Parts are added.
+
+By hand: four passages `comet comet sun`, `cloud lake sun`, `leaf road
+sun`, `sea lake road`, the query `comet`. `N = 4`, `n = 1`, so idf is
+`ln(10 / 3)`, 1,203,972,804 billionths. `f = 2`, `L = 3`, `T = 12`: the
+factor is 1,056 / 768, that is 11 / 8. The first passage scores
+1,655,462,606 billionths and is the only match. For `lake`, `n = 2`, idf
+is `ln(10 / 5)`, 693,147,181; both matches have `f = 1` and `L = 3`, the
+factor is 1, they tie, and the second passage comes before the fourth.
+
+**Order.** Higher scores first; at equal scores, the passage read first.
+Both are compared before any passage is dropped from the best kept, never
+after. At most a given number of hits is returned, 100 at most by default.
+
+**Limits** are the caller's, with defaults, as everywhere here: a query's
+bytes and words, the hits asked for, a passage's bytes (240) and the number
+of passages a scan accepts (100,000). Going over one is an error that names
+the limit and the size.
 
 Not decided: the layout of the files; from what size the index replaces
 the scan; how space is recovered when pages are read again.
