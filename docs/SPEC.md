@@ -826,6 +826,12 @@ taken: Tantivy's scores move with the inner history of its index, which
 the first rule of this document forbids, and SQLite brings foreign code
 and a time that grows with how common a word is.
 
+It is **a package of its own in this repository**, with no dependency: it
+is given passages and returns passages, ranked, and knows nothing of the
+network or of HTML, so that a caller can use it without the rest of
+Sourcier. Its name is to be settled in the plan (`indexal` and `indexator`
+were put forward).
+
 What the plan of this stage starts from:
 
 1. **The reference is a scan.** Reading every passage at each query and
