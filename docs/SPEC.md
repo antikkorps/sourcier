@@ -680,7 +680,7 @@ when to stop looking, is the caller's judgement: no part of this stage
 ranks by a learned model or decides what is relevant to a question beyond
 matching its words.
 
-### Stage 4a — the links of a page (current)
+### Stage 4a — the links of a page (done)
 
 1. **What a link is.** An `a` element with an `href`, in the body, that
    gives text. Its address is resolved against the page's URL, or against
@@ -715,7 +715,7 @@ The command line prints the links as lines of their own
 for their length on the document line: a new schema name, `sourcier-v2`, on
 every line. A plain text has no links.
 
-### Stage 4b — exploring from a page (after 4a)
+### Stage 4b — exploring from a page (current)
 
 Given starting URLs, read them and the pages their links lead to, within
 limits, and hand each document to the caller as it is read.
@@ -736,12 +736,16 @@ limits, and hand each document to the caller as it is read.
    was read, and say which to read next.
 4. **Each page once.** A URL is read once per exploration, compared after
    the parser's normalisation and without its fragment. Two URLs that give
-   the same bytes (`page_sha256`) are reported as the same page, once.
+   the same bytes (`page_sha256`) are reported as the same page, once; the
+   links of the second are still considered, since relative links resolve
+   differently. Every attempt counts against the budgets, a failure and a
+   duplicate included: one slot of the total per candidate, and one of a
+   host's for each host its redirections visit.
 5. **Polite.** No two requests to the same host closer than a delay, by
    default one second, and never several at once to one host. A
    `Crawl-delay` in the site's `robots.txt` group, if longer, replaces the
-   default, up to a ceiling the caller sets; over the ceiling, the host is
-   left alone. A status 429 or 503 ends the exploration of that host: no
+   default, up to a ceiling the caller sets; over the ceiling, or when the
+   value cannot be read, the host is left alone and the result says why. A status 429 or 503 ends the exploration of that host: no
    retry. Links marked not to be followed are not followed unless the
    caller says so. Waiting is done through the transport, so that tests
    replace it and take no real time.
@@ -751,7 +755,10 @@ limits, and hand each document to the caller as it is read.
    it.
 7. **Bounded in memory.** What is kept grows with the number of pages
    allowed, not with what the pages hold: a page handed to the caller is
-   not kept.
+   not kept. The candidates waiting to be read have a limit of their own,
+   at least the page budget and by default ten times it; what does not fit
+   is counted as left unread. The cap on name resolutions of stage 2b
+   applies to each page read, not to the exploration.
 8. **Sitemaps.** The `Sitemap` lines of a site's `robots.txt` name files
    that list its pages. When the caller asks for it, the exploration reads
    them, for the allowed hosts only, as starting points beside the URLs
