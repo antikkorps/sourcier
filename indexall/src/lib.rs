@@ -18,12 +18,14 @@ mod ln;
 mod query;
 mod rank;
 mod score;
+mod store;
 mod words;
 
 pub use error::Error;
 pub use ln::ln_billionths;
 pub use query::{Match, Query};
 pub use rank::{Hit, rank};
+pub use store::{Found, Page, Passage, Scan, Writer};
 pub use words::{Accents, words};
 
 /// What a caller allows. Going over one is an error, never a silent cut.
@@ -34,6 +36,10 @@ pub struct Limits {
     pub hits: usize,
     pub passage_bytes: usize,
     pub passages: usize,
+    pub url_bytes: usize,
+    pub title_bytes: usize,
+    /// The size of the store's file.
+    pub store_bytes: usize,
 }
 
 impl Default for Limits {
@@ -44,6 +50,9 @@ impl Default for Limits {
             hits: 100,
             passage_bytes: 240,
             passages: 100_000,
+            url_bytes: 8192,
+            title_bytes: 65_536,
+            store_bytes: 128 << 20,
         }
     }
 }

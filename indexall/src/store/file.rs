@@ -1,0 +1,41 @@
+//! Reading the store's file within a bound, from one handle: the size that
+//! is checked is the size of what is read, even if the file is replaced
+//! meanwhile.
+
+use super::FILE;
+use crate::{Error, Limits};
+use std::fs::File;
+use std::io::{ErrorKind, Read};
+use std::path::Path;
+
+pub(crate) fn io(doing: &'static str) -> impl Fn(std::io::Error) -> Error {
+    move |e| Error::Io {
+        doing,
+        kind: e.kind(),
+    }
+}
+
+/// The committed file's bytes, `None` when nothing was ever committed.
+pub(crate) fn read(dir: &Path, limits: &Limits) -> Result<Option<Vec<u8>>, Error> {
+    let file = match File::open(dir.join(FILE)) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        other => other.map_err(io("opening the store"))?,
+    };
+    let over = |bytes: u64| Error::StoreTooLarge {
+        limit: limits.store_bytes,
+        bytes: bytes as usize,
+    };
+    let limit = limits.store_bytes as u64;
+    let announced = file.metadata().map_err(io("looking at the store"))?.len();
+    if announced > limit {
+        return Err(over(announced));
+    }
+    // One byte more than allowed is enough to know the file grew past it.
+    let mut bytes = Vec::new();
+    let read = file.take(limit.saturating_add(1)).read_to_end(&mut bytes);
+    read.map_err(io("reading the store"))?;
+    match bytes.len() as u64 > limit {
+        true => Err(over(bytes.len() as u64)),
+        false => Ok(Some(bytes)),
+    }
+}

@@ -31,6 +31,39 @@ pub enum Error {
     RulesDiffer,
     RatioUnderOne,
     Overflow,
+    /// A page that cannot be kept, with what is wrong with it.
+    InvalidPage(&'static str),
+    UrlTooLong {
+        limit: usize,
+        bytes: usize,
+    },
+    TitleTooLong {
+        limit: usize,
+        bytes: usize,
+    },
+    StoreTooLarge {
+        limit: usize,
+        bytes: usize,
+    },
+    /// Another writer holds the store.
+    WriterBusy,
+    /// Nothing was ever committed there.
+    NoStore,
+    /// The file is not one this code wrote, or is cut.
+    Corrupt(&'static str),
+    UnsupportedFormat {
+        found: u32,
+    },
+    /// Written with other rules for what a word is.
+    UnicodeVersion {
+        stored: (u8, u8, u8),
+    },
+    /// The store folds accents and the caller asked to keep them, or the reverse.
+    AccentsDiffer,
+    Io {
+        doing: &'static str,
+        kind: std::io::ErrorKind,
+    },
 }
 
 impl fmt::Display for Error {
@@ -74,6 +107,47 @@ impl fmt::Display for Error {
             }
             RatioUnderOne => f.write_str("a logarithm was asked of a ratio under one"),
             Overflow => f.write_str("a count is too large to score"),
+            other => other.fmt_store(f),
+        }
+    }
+}
+
+impl Error {
+    fn fmt_store(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        use Error::*;
+        match self {
+            InvalidPage(why) => write!(f, "the page cannot be kept: {why}"),
+            UrlTooLong { limit, bytes } => {
+                write!(
+                    f,
+                    "the URL is {bytes} bytes long, over the limit of {limit}"
+                )
+            }
+            TitleTooLong { limit, bytes } => {
+                write!(
+                    f,
+                    "the title is {bytes} bytes long, over the limit of {limit}"
+                )
+            }
+            StoreTooLarge { limit, bytes } => {
+                write!(
+                    f,
+                    "the store would take {bytes} bytes, over the limit of {limit}"
+                )
+            }
+            WriterBusy => f.write_str("another writer holds the store"),
+            NoStore => f.write_str("nothing was ever committed to this store"),
+            Corrupt(why) => write!(f, "the store's file cannot be read: {why}"),
+            UnsupportedFormat { found } => write!(f, "the store's format {found} is not known"),
+            UnicodeVersion { stored: (a, b, c) } => {
+                write!(
+                    f,
+                    "the store was written with Unicode {a}.{b}.{c}, not this build's"
+                )
+            }
+            AccentsDiffer => f.write_str("the store was created with the other accent setting"),
+            Io { doing, kind } => write!(f, "{doing} failed: {kind}"),
+            _ => f.write_str("an error"),
         }
     }
 }
