@@ -938,8 +938,31 @@ bytes and words, the hits asked for, a passage's bytes (240) and the number
 of passages a scan accepts (100,000). Going over one is an error that names
 the limit and the size.
 
-Not decided: the layout of the files; from what size the index replaces
-the scan; how space is recovered when pages are read again.
+**The store, as built.** One directory holds one file, `passages.bin`, and
+a lock file, `writer.lock`. Numbers are fixed-width and little-endian,
+texts are their length on four bytes then their UTF-8 bytes, everything in
+reading order:
+
+- a header of 32 bytes: the eight bytes `indexall`, the format's number on
+  four bytes (1), the three numbers of the Unicode version, one byte for
+  the accents setting, the number of pages and the number of passages on
+  eight bytes each;
+- then each page: URL, title, the time it was read on eight bytes, the 64
+  characters of its hash, the number of its passages on four bytes, and
+  for each passage its start and end on eight bytes each, one byte that
+  says whether it is preformatted, and its text.
+
+A commit writes the whole store to `passages.tmp`, has it reach the disk,
+then renames it over `passages.bin`: a reader sees the store of before or
+the store of after. The writer holds `writer.lock` for as long as it
+lives. A file with another format number, another Unicode version, a size
+that does not match its content, or two pages with one URL is refused
+with an error that says which. A page read again is put last in the
+reading order and the one it replaces is dropped; since the whole file is
+written again, nothing is left to recover.
+
+Not decided: from what size an index replaces the scan, and whether
+writing the whole file at each commit holds at that size.
 
 ## Stage 5 — PDF files (decided, not started; to be detailed before it is)
 

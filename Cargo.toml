@@ -2,7 +2,7 @@
 name = "sourcier"
 version = "0.0.0"
 edition = "2024"
-description = "Finds sources on the web and returns passages with where they come from. Early stage: nothing to use yet."
+description = "Finds sources on the web and returns passages with where they come from. Early stage."
 license = "AGPL-3.0-only"
 repository = "https://github.com/antikkorps/sourcier"
 readme = "README.md"
