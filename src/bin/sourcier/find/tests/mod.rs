@@ -7,7 +7,7 @@ use sourcier::*;
 use std::{
     collections::BTreeMap,
     net::IpAddr,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::atomic::{AtomicUsize, Ordering},
     time::Duration,
 };
@@ -93,11 +93,11 @@ struct Ran {
 }
 
 /// The command as typed, against the site; without one, any request panics.
-fn find(words: &str, dir: &PathBuf, site: Option<&mut Site>) -> Ran {
+fn find(words: &str, dir: &Path, site: Option<&mut Site>) -> Ran {
     let args = words
         .split('|')
         .map(Into::into)
-        .chain(["--store".into(), dir.clone().into_os_string()]);
+        .chain(["--store".into(), dir.as_os_str().to_owned()]);
     let Ok(Command::Find(f)) = command(args) else {
         panic!("{words}")
     };
