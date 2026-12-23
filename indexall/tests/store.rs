@@ -1,0 +1,343 @@
+use indexall::{Accents, Error, Limits, Match, Page, Passage, Scan, Settings, Writer};
+use std::path::{Path, PathBuf};
+
+mod common;
+use common::{dir, page};
+
+fn committed(pages: &[Page]) -> PathBuf {
+    let d = dir();
+    let mut w = Writer::open(&d, &Settings::default()).unwrap();
+    for p in pages {
+        w.replace(p.clone()).unwrap();
+    }
+    w.commit().unwrap();
+    d
+}
+fn urls(scan: &Scan) -> Vec<&str> {
+    scan.pages().iter().map(|p| p.url.as_str()).collect()
+}
+fn open(d: &Path) -> Scan {
+    Scan::open(d, Limits::default()).unwrap()
+}
+
+#[test]
+fn what_is_committed_is_read_back_and_found_with_its_page() {
+    let (a, b) = (
+        page("https://a.test/", &["comet comet sun", "cloud lake sun"]),
+        page("https://b.test/", &["leaf road sun", "sea lake road"]),
+    );
+    let scan = open(&committed(&[a.clone(), b.clone()]));
+    assert_eq!(scan.pages(), [a.clone(), b.clone()]);
+    let found = scan.search("comet", Match::Any, 3).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        (found[0].page, found[0].passage, found[0].score),
+        (&a, &a.passages[0], 1_655_462_606)
+    );
+    let lake = scan.search("lake", Match::Any, 1).unwrap();
+    assert_eq!(
+        (lake[0].page.url.as_str(), lake[0].passage.text.as_str()),
+        ("https://a.test/", "cloud lake sun")
+    );
+}
+
+#[test]
+fn nothing_committed_is_no_store_and_an_empty_commit_is_an_empty_one() {
+    let d = dir();
+    assert_eq!(
+        Scan::open(&d, Limits::default()).err(),
+        Some(Error::NoStore)
+    );
+    Writer::open(&d, &Settings::default())
+        .unwrap()
+        .commit()
+        .unwrap();
+    assert_eq!(open(&d).search("sun", Match::Any, 3).unwrap(), []);
+}
+
+#[test]
+fn a_page_read_again_replaces_its_passages_and_goes_last() {
+    let d = committed(&[
+        page("a", &["one"]),
+        page("b", &["two"]),
+        page("c", &["three"]),
+    ]);
+    let mut w = Writer::open(&d, &Settings::default()).unwrap();
+    w.replace(page("a", &["uno", "eins"])).unwrap();
+    w.commit().unwrap();
+    let scan = open(&d);
+    assert_eq!(urls(&scan), ["b", "c", "a"]);
+    assert_eq!(scan.search("one", Match::Any, 3).unwrap(), []);
+    assert_eq!(scan.search("eins", Match::Any, 3).unwrap().len(), 1);
+    // A page with no passage left, and a removal, take the page out.
+    w.replace(page("b", &[])).unwrap();
+    w.remove("c");
+    w.remove("never there");
+    w.commit().unwrap();
+    assert_eq!(urls(&open(&d)), ["a"]);
+}
+
+#[test]
+fn nothing_is_seen_before_commit_and_a_dropped_writer_leaves_nothing() {
+    let d = committed(&[page("a", &["one"])]);
+    let mut w = Writer::open(&d, &Settings::default()).unwrap();
+    w.replace(page("b", &["two"])).unwrap();
+    assert_eq!(urls(&open(&d)), ["a"]);
+    drop(w);
+    assert_eq!(urls(&open(&d)), ["a"]);
+    assert_eq!(
+        std::fs::read_dir(&d).unwrap().count(),
+        2,
+        "the file and the lock, no scratch"
+    );
+}
+
+#[test]
+fn a_reader_keeps_the_state_it_opened_and_a_new_one_sees_the_next() {
+    let d = committed(&[page("a", &["one"])]);
+    let before = open(&d);
+    let mut w = Writer::open(&d, &Settings::default()).unwrap();
+    w.replace(page("b", &["two"])).unwrap();
+    w.commit().unwrap();
+    assert_eq!(urls(&before), ["a"]);
+    assert_eq!(urls(&open(&d)), ["a", "b"]);
+}
+
+#[test]
+fn a_second_writer_is_refused_until_the_first_is_gone() {
+    let d = dir();
+    let first = Writer::open(&d, &Settings::default()).unwrap();
+    assert_eq!(
+        Writer::open(&d, &Settings::default()).err(),
+        Some(Error::WriterBusy)
+    );
+    drop(first);
+    Writer::open(&d, &Settings::default()).unwrap();
+}
+
+#[test]
+fn the_same_pages_in_the_same_order_give_the_same_bytes() {
+    let pages = [page("a", &["one", "two"]), page("b", &["été"])];
+    let (x, y) = (committed(&pages), committed(&pages));
+    let bytes = |d: &Path| std::fs::read(d.join("passages.bin")).unwrap();
+    assert_eq!(bytes(&x), bytes(&y));
+    // Another history with the same live pages in the same order: the same file.
+    let z = committed(&[page("b", &["old"]), page("a", &["one", "two"])]);
+    let mut w = Writer::open(&z, &Settings::default()).unwrap();
+    w.replace(page("b", &["été"])).unwrap();
+    w.commit().unwrap();
+    assert_eq!(bytes(&x), bytes(&z));
+    assert_ne!(
+        bytes(&x),
+        bytes(&committed(&[pages[1].clone(), pages[0].clone()]))
+    );
+}
+
+#[test]
+fn the_accent_rule_is_the_stores_and_cannot_be_changed_after() {
+    let d = dir();
+    let keep = Settings {
+        accents: Accents::Keep,
+        ..Settings::default()
+    };
+    let mut w = Writer::open(&d, &keep).unwrap();
+    w.replace(page("a", &["ÉTÉ en ville"])).unwrap();
+    w.replace(page("b", &["ete en mer"])).unwrap();
+    w.commit().unwrap();
+    drop(w);
+    let scan = open(&d);
+    assert_eq!(scan.accents(), Accents::Keep);
+    assert_eq!(scan.search("été", Match::Any, 3).unwrap().len(), 1);
+    assert_eq!(
+        Writer::open(&d, &Settings::default()).err(),
+        Some(Error::AccentsDiffer)
+    );
+    assert_eq!(
+        open(&committed(&[page("a", &["ÉTÉ"])]))
+            .search("ete", Match::Any, 3)
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn a_page_that_cannot_be_kept_is_refused_with_the_reason() {
+    let mut w = Writer::open(&dir(), &Settings::default()).unwrap();
+    let mut bad = |change: &dyn Fn(&mut Page)| {
+        let mut p = page("a", &["one", "two"]);
+        change(&mut p);
+        matches!(w.replace(p), Err(Error::InvalidPage(_)))
+    };
+    assert!(bad(&|p| p.url.clear()));
+    assert!(bad(&|p| p.page_sha256.pop().map(|_| ()).unwrap()));
+    assert!(bad(&|p| p.page_sha256 = "A".repeat(64)));
+    assert!(bad(&|p| p.page_sha256 = "g".repeat(64)));
+    assert!(bad(&|p| p.passages[0].text.clear()));
+    assert!(bad(&|p| p.passages[0].end += 1));
+    assert!(bad(&|p| p.passages.swap(0, 1)));
+    assert!(bad(&|p| p.passages[1].start = p.passages[0].end - 1));
+    assert!(!bad(&|_| ()));
+}
+
+#[test]
+fn limits_hold_on_the_way_in_and_on_the_way_back() {
+    let s = |limits: Limits| Settings {
+        limits,
+        ..Settings::default()
+    };
+    let tight = Limits {
+        url_bytes: 3,
+        title_bytes: 4,
+        passage_bytes: 5,
+        passages: 2,
+        ..Limits::default()
+    };
+    let mut w = Writer::open(&dir(), &s(tight)).unwrap();
+    let with = |url: &str, title: &str, texts: &[&str]| Page {
+        title: title.into(),
+        ..page(url, texts)
+    };
+    assert_eq!(
+        w.replace(with("abcd", "", &["x"])),
+        Err(Error::UrlTooLong { limit: 3, bytes: 4 })
+    );
+    assert_eq!(
+        w.replace(with("abc", "title", &["x"])),
+        Err(Error::TitleTooLong { limit: 4, bytes: 5 })
+    );
+    assert_eq!(
+        w.replace(with("abc", "titl", &["sixsix"])),
+        Err(Error::PassageTooLong {
+            limit: 5,
+            bytes: 6,
+            passage: 0
+        })
+    );
+    w.replace(with("abc", "titl", &["fivef", "x"])).unwrap();
+    assert_eq!(
+        w.replace(with("d", "", &["y"])),
+        Err(Error::TooManyPassages {
+            limit: 2,
+            passages: 3
+        })
+    );
+    // A store written under wider limits is refused by a reader with narrower ones.
+    let d = committed(&[page("a", &["one", "two", "three"])]);
+    let narrow = Limits {
+        passages: 2,
+        ..Limits::default()
+    };
+    assert_eq!(
+        Scan::open(&d, narrow).err(),
+        Some(Error::TooManyPassages {
+            limit: 2,
+            passages: 3
+        })
+    );
+    let size = std::fs::metadata(d.join("passages.bin")).unwrap().len() as usize;
+    let small = Limits {
+        store_bytes: size - 1,
+        ..Limits::default()
+    };
+    assert_eq!(
+        Scan::open(&d, small).err(),
+        Some(Error::StoreTooLarge {
+            limit: size - 1,
+            bytes: size
+        })
+    );
+    assert!(
+        Scan::open(
+            &d,
+            Limits {
+                store_bytes: size,
+                ..Limits::default()
+            }
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn a_file_that_is_cut_or_altered_is_refused_not_half_read() {
+    let d = committed(&[page("https://a.test/", &["one", "two"])]);
+    let file = d.join("passages.bin");
+    let good = std::fs::read(&file).unwrap();
+    let check = |bytes: Vec<u8>| {
+        std::fs::write(&file, bytes).unwrap();
+        Scan::open(&d, Limits::default()).err()
+    };
+    for cut in [0, 7, 20, good.len() / 2, good.len() - 1] {
+        assert!(
+            matches!(check(good[..cut].to_vec()), Some(Error::Corrupt(_))),
+            "cut at {cut}"
+        );
+    }
+    assert!(matches!(
+        check([good.clone(), vec![0]].concat()),
+        Some(Error::Corrupt(_))
+    ));
+    let altered = |at: usize, to: u8| {
+        let mut b = good.clone();
+        b[at] = to;
+        b
+    };
+    assert!(matches!(check(altered(0, b'x')), Some(Error::Corrupt(_))));
+    assert_eq!(
+        check(altered(8, 9)),
+        Some(Error::UnsupportedFormat { found: 9 })
+    );
+    assert_eq!(
+        check(altered(12, 16)),
+        Some(Error::UnicodeVersion { stored: (16, 0, 0) })
+    );
+    assert!(
+        matches!(check(altered(15, 7)), Some(Error::Corrupt(_))),
+        "an accent rule that does not exist"
+    );
+    assert_eq!(check(good.clone()), None);
+}
+
+#[test]
+fn a_write_interrupted_at_any_point_leaves_the_old_state_or_the_new() {
+    let new =
+        std::fs::read(committed(&[page("a", &["one"]), page("b", &["two"])]).join("passages.bin"))
+            .unwrap();
+    // Killed while the scratch file was half written, before anything was ever committed.
+    let d = dir();
+    std::fs::write(d.join("passages.tmp"), &new[..new.len() / 2]).unwrap();
+    assert_eq!(
+        Scan::open(&d, Limits::default()).err(),
+        Some(Error::NoStore)
+    );
+    // Killed after the scratch file was whole and before the rename: the old state.
+    let d = committed(&[page("a", &["one"])]);
+    std::fs::write(d.join("passages.tmp"), &new).unwrap();
+    assert_eq!(urls(&open(&d)), ["a"]);
+    // The next writer clears the scratch file and goes on from the old state.
+    let mut w = Writer::open(&d, &Settings::default()).unwrap();
+    assert!(!d.join("passages.tmp").exists());
+    w.replace(page("c", &["three"])).unwrap();
+    w.commit().unwrap();
+    assert_eq!(urls(&open(&d)), ["a", "c"]);
+    // Killed just after the rename: the new state, whole.
+    std::fs::write(d.join("passages.tmp"), &new).unwrap();
+    std::fs::rename(d.join("passages.tmp"), d.join("passages.bin")).unwrap();
+    assert_eq!(urls(&open(&d)), ["a", "b"]);
+}
+
+#[test]
+fn passage_fields_come_back_as_given() {
+    let mut p = page("https://a.test/x?y=1", &["zéro", "pre\n  formatted"]);
+    p.title = "Un titre — long".into();
+    p.retrieved_at = -5;
+    p.passages[1].preformatted = true;
+    assert_eq!(open(&committed(&[p.clone()])).pages(), [p]);
+    let _ = Passage {
+        text: String::new(),
+        start: 0,
+        end: 0,
+        preformatted: false,
+    };
+}
