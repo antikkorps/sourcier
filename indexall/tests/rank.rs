@@ -188,3 +188,88 @@ fn passages_are_read_by_the_same_accent_rule_as_the_query() {
     .unwrap();
     assert_eq!(exact.iter().map(|h| h.passage).collect::<Vec<_>>(), [0]);
 }
+
+#[test]
+fn a_query_is_ranked_by_the_rules_it_was_read_with_or_refused() {
+    use indexall::Accents;
+    let (fold, keep) = (
+        Settings::default(),
+        Settings {
+            accents: Accents::Keep,
+            ..Settings::default()
+        },
+    );
+    let passages = ["été", "ete"];
+    for (read, ranked) in [(&fold, &keep), (&keep, &fold)] {
+        let q = Query::parse("été", Match::Any, read).unwrap();
+        assert_eq!(rank(&passages, &q, 5, ranked), Err(Error::RulesDiffer));
+    }
+    // Read under wide limits, ranked under narrow ones: the query's own size is checked again.
+    let q = Query::parse("a a b", Match::Any, &fold).unwrap();
+    let narrow = |limits: Limits| Settings {
+        limits,
+        ..Settings::default()
+    };
+    assert_eq!(
+        rank(
+            &passages,
+            &q,
+            5,
+            &narrow(Limits {
+                query_bytes: 4,
+                ..Limits::default()
+            })
+        ),
+        Err(Error::QueryTooLong { limit: 4, bytes: 5 })
+    );
+    assert_eq!(
+        rank(
+            &passages,
+            &q,
+            5,
+            &narrow(Limits {
+                query_words: 2,
+                ..Limits::default()
+            })
+        ),
+        Err(Error::TooManyWords { limit: 2, words: 3 })
+    );
+}
+
+#[test]
+fn a_passage_with_no_word_counts_among_the_passages_and_adds_no_length() {
+    // N = 2, n = 1, f = 1, L = 1, T = 1: ln(6/3) × 44 / (20 + 6 + 36), by hand.
+    assert_eq!(any(&["sun", "?!"], "sun"), [(0, 491_910_903)]);
+}
+
+#[test]
+fn a_clause_found_counts_for_one_billionth_at_least() {
+    // A word every passage holds, in a passage so long that its part rounds to nothing.
+    let long = format!("x {}", "y ".repeat(50_000));
+    let mut passages = vec!["x"; 99_999];
+    passages.push(&long);
+    let limits = Limits {
+        passage_bytes: 110_000,
+        hits: 100_000,
+        ..Limits::default()
+    };
+    let s = Settings {
+        limits,
+        ..Settings::default()
+    };
+    let hits = rank(
+        &passages,
+        &Query::parse("x", Match::Any, &s).unwrap(),
+        100_000,
+        &s,
+    )
+    .unwrap();
+    assert_eq!(hits.len(), 100_000);
+    assert_eq!(
+        *hits.last().unwrap(),
+        Hit {
+            passage: 99_999,
+            score: 1
+        }
+    );
+}

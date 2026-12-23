@@ -90,3 +90,24 @@ fn limits_are_checked_at_and_just_over_before_clauses_are_merged() {
     );
     assert!(Query::parse("\"a a\" a", Match::Any, &s).is_ok());
 }
+
+#[test]
+fn the_limit_on_words_comes_before_the_syntax_and_counts_every_word_written() {
+    let many = "x ".repeat(33);
+    let over = Err(Error::TooManyWords {
+        limit: 32,
+        words: 33,
+    });
+    assert_eq!(parse(&format!("{many}\"")), over);
+    assert_eq!(parse(&format!("{many}\"\"")), over);
+    assert_eq!(parse(&format!("{many}\" ... \"")), over);
+    // Too long comes first of all.
+    let long = "x ".repeat(600);
+    assert_eq!(
+        parse(&format!("{long}\"")),
+        Err(Error::QueryTooLong {
+            limit: 1024,
+            bytes: 1201
+        })
+    );
+}

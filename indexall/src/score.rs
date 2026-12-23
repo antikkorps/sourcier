@@ -7,7 +7,8 @@ pub(crate) fn idf(passages: u64, holding: u64) -> Result<u64, Error> {
 }
 
 /// One clause's part of a passage's score, in billionths:
-/// `idf × 44 f T / (20 f T + 6 T + 18 L N)`, rounded once, halves up.
+/// `idf × 44 f T / (20 f T + 6 T + 18 L N)`, rounded once, halves up, and one
+/// at least. Asked only of a clause that occurs.
 pub(crate) fn part(idf: u64, f: u64, len: u64, total: u64, passages: u64) -> Result<u64, Error> {
     let [idf, f, len, total, passages] = [idf, f, len, total, passages].map(u128::from);
     let over = || Error::Overflow;
@@ -26,5 +27,7 @@ pub(crate) fn part(idf: u64, f: u64, len: u64, total: u64, passages: u64) -> Res
         .and_then(|x| x.checked_add(denominator))
         .ok_or_else(over)?
         / denominator.checked_mul(2).ok_or_else(over)?;
-    u64::try_from(rounded).map_err(|_| over())
+    // A clause that is found counts: where rounding would give nothing, one
+    // billionth, so that a match is never scored as if it were none.
+    u64::try_from(rounded.max(1)).map_err(|_| over())
 }

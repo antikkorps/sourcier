@@ -99,6 +99,7 @@ pub fn rank(
     hits: usize,
     settings: &Settings,
 ) -> Result<Vec<Hit>, Error> {
+    query.fits(settings)?;
     check(passages, hits, settings)?;
     let tallies: Vec<_> = passages.iter().map(|p| tally(p, query, settings)).collect();
     let total = tallies.iter().map(|t| t.0).sum::<u64>();

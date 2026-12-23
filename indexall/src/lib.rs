@@ -5,6 +5,13 @@
 // The readme's example is compiled and run with the tests.
 #![doc = include_str!("../README.md")]
 
+// The rules name a version of Unicode: what a word is must not change with
+// the toolchain. A build with another version stops here, not in a test.
+const _: () = assert!(
+    matches!(char::UNICODE_VERSION, (17, 0, 0)),
+    "indexall's rules name Unicode 17.0.0"
+);
+
 mod error;
 mod fold;
 mod ln;

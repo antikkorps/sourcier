@@ -873,8 +873,9 @@ list of ignored words.
 every query. *Fold*, the default: a Latin letter with a diacritic, from
 U+00C0 to U+017F, is read as its base letter; `æ` is `ae`, `œ` is `oe`,
 `ß` is `ss`, `ø` is `o`, `đ` is `d`, `ł` is `l`, and so on by a table
-written in the code; a combining mark after a Latin letter is dropped.
-Nothing outside Latin is folded. *Keep* compares the lower-cased characters
+written in the code; a combining mark after one of the letters `a` to `z`,
+as read after folding, is dropped. Nothing else is folded: not another
+script, and not a Latin letter outside that range. *Keep* compares the lower-cased characters
 as they are.
 
 **A query** is one string. A run between two double quotes is a phrase:
@@ -885,7 +886,9 @@ errors. Nothing else is syntax: `?`, `*`, `AND` are a separator, a
 separator and a word. *Any*, the default: a passage matches when it holds
 at least one clause. *All*: when it holds every clause. A query has a
 limit on its bytes and on its words (1,024 and 32 by default), checked
-before anything else.
+before anything else, on every word written: an error of syntax in a
+query over a limit is the limit's error. A query is ranked by the rules it
+was read by, or refused.
 
 **The score** of a passage is the sum, over the clauses it holds, of
 
@@ -909,11 +912,14 @@ numbers of billionths.
   with `q × 2^e ≤ p` and `d = q × 2^e`. In units of 10⁻¹⁵, every division
   rounded down: `z = (p − d) / (p + d)`; `s` is the sum of `z^j / j` for
   odd `j` from 1 to 35, each power got from the one before by two
-  multiplications by `z`; the result is `2s`, plus `e` times the same
-  computed for `p = 2, q = 1`. It is then rounded to billionths, halves up.
+  multiplications by `z`; the result is `2s`, plus `e` times `ln 2`, which
+  is the same sum with `z` set to 10¹⁵ / 3 rounded down. It is then rounded
+  to billionths, halves up.
 - A clause's part is `idf × 44 f T / (20 f T + 6 T + 18 L N)`, with `T` the
-  sum of `L` over all the passages, rounded to billionths, halves up, once.
-  Parts are added.
+  sum of `L` over all the passages, rounded to billionths, halves up, once,
+  and one billionth at least: a clause that is found counts, however
+  common the word and however long the passage. Parts are added. A passage
+  with no word counts in `N` and adds nothing to `T`.
 
 By hand: four passages `comet comet sun`, `cloud lake sun`, `leaf road
 sun`, `sea lake road`, the query `comet`. `N = 4`, `n = 1`, so idf is

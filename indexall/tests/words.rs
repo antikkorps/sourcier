@@ -44,25 +44,82 @@ fn a_combining_mark_stays_in_its_word_and_is_dropped_when_folding_latin() {
     let decomposed = "e\u{301}te\u{301} cafe\u{301}";
     assert_eq!(fold(decomposed), ["ete", "cafe"]);
     assert_eq!(keep(decomposed), ["e\u{301}te\u{301}", "cafe\u{301}"]);
-    // Outside Latin nothing is folded: the mark stays.
+    // Outside the letters a to z nothing is folded: the mark stays, after a
+    // Greek letter as after a Latin one the table does not hold.
     assert_eq!(fold("α\u{301}β"), ["α\u{301}β"]);
+    assert_eq!(fold("\u{1EA1}\u{301}"), ["\u{1EA1}\u{301}"]);
     // A mark with nothing before it starts no word.
     assert_eq!(fold("\u{301} a"), ["a"]);
 }
 
 #[test]
-fn the_whole_folded_range_reads_as_ascii_letters() {
-    for code in 0x00C0..=0x017F_u32 {
-        let c = char::from_u32(code).unwrap();
-        if !c.is_alphabetic() {
-            continue; // the multiplication and division signs
+fn each_letter_of_the_folded_range_reads_as_the_chart_says() {
+    // Written from the Unicode chart, apart from the table in the code.
+    let expected = [
+        ("ÀÁÂÃÄÅ", "a"),
+        ("Æ", "ae"),
+        ("Ç", "c"),
+        ("ÈÉÊË", "e"),
+        ("ÌÍÎÏ", "i"),
+        ("Ð", "d"),
+        ("Ñ", "n"),
+        ("ÒÓÔÕÖ", "o"),
+        ("Ø", "o"),
+        ("ÙÚÛÜ", "u"),
+        ("Ý", "y"),
+        ("Þ", "th"),
+        ("ß", "ss"),
+        ("àáâãäå", "a"),
+        ("æ", "ae"),
+        ("ç", "c"),
+        ("èéêë", "e"),
+        ("ìíîï", "i"),
+        ("ð", "d"),
+        ("ñ", "n"),
+        ("òóôõö", "o"),
+        ("ø", "o"),
+        ("ùúûü", "u"),
+        ("ý", "y"),
+        ("þ", "th"),
+        ("ÿ", "y"),
+        ("ĀāĂăĄą", "a"),
+        ("ĆćĈĉĊċČč", "c"),
+        ("ĎďĐđ", "d"),
+        ("ĒēĔĕĖėĘęĚě", "e"),
+        ("ĜĝĞğĠġĢģ", "g"),
+        ("ĤĥĦħ", "h"),
+        ("ĨĩĪīĬĭĮįİı", "i"),
+        ("Ĳĳ", "ij"),
+        ("Ĵĵ", "j"),
+        ("Ķķĸ", "k"),
+        ("ĹĺĻļĽľĿŀŁł", "l"),
+        ("ŃńŅņŇňŉ", "n"),
+        ("Ŋŋ", "ng"),
+        ("ŌōŎŏŐő", "o"),
+        ("Œœ", "oe"),
+        ("ŔŕŖŗŘř", "r"),
+        ("ŚśŜŝŞşŠš", "s"),
+        ("ŢţŤťŦŧ", "t"),
+        ("ŨũŪūŬŭŮůŰűŲų", "u"),
+        ("Ŵŵ", "w"),
+        ("Ŷŷ", "y"),
+        ("Ÿ", "y"),
+        ("ŹźŻżŽž", "z"),
+        ("ſ", "s"),
+    ];
+    let mut next = 0x00C0_u32;
+    for (letters, read) in expected {
+        for c in letters.chars() {
+            // Every letter of the range is listed, in order: none is skipped.
+            while !char::from_u32(next).unwrap().is_alphabetic() {
+                next += 1;
+            }
+            assert_eq!(c as u32, next, "{c} is out of place");
+            assert_eq!(fold(&c.to_string()), [read], "U+{next:04X} {c}");
+            next += 1;
         }
-        let read = fold(&c.to_string()).concat();
-        assert!(
-            !read.is_empty() && read.bytes().all(|b| b.is_ascii_lowercase()),
-            "U+{code:04X} {c} read as {read:?}"
-        );
     }
+    assert_eq!(next, 0x0180);
 }
 
 #[test]

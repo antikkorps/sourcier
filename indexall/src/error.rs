@@ -27,6 +27,8 @@ pub enum Error {
         limit: usize,
         passages: usize,
     },
+    /// A query read under one accent rule and ranked under the other.
+    RulesDiffer,
     RatioUnderOne,
     Overflow,
 }
@@ -66,6 +68,9 @@ impl fmt::Display for Error {
                     f,
                     "{passages} passages, over the limit of {limit} for a scan"
                 )
+            }
+            RulesDiffer => {
+                f.write_str("the query was read under another accent rule than the passages")
             }
             RatioUnderOne => f.write_str("a logarithm was asked of a ratio under one"),
             Overflow => f.write_str("a count is too large to score"),
