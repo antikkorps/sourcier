@@ -63,6 +63,8 @@ impl Budget {
 /// A system resolver thread may outlive its deadline. Late results are discarded.
 pub struct NetTransport {
     budget: Budget,
+    origin: Instant,
+    per_page: Duration,
     remaining: u8,
     #[cfg(test)]
     fixture: bool,
@@ -72,6 +74,8 @@ impl NetTransport {
     pub fn new(budget: Duration) -> Self {
         Self {
             budget: Budget(Instant::now(), budget),
+            origin: Instant::now(),
+            per_page: budget,
             remaining: 64,
             #[cfg(test)]
             fixture: false,
@@ -122,3 +126,4 @@ impl Transport for NetTransport {
         result
     }
 }
+mod explore;

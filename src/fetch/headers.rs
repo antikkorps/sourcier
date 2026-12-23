@@ -93,3 +93,24 @@ fn charset<'a, E>(parts: impl Iterator<Item = &'a str>) -> Result<Option<&'a str
     }
     Ok(label)
 }
+
+pub(super) fn sitemap<E>(r: &Response, cap: usize) -> Result<(), Refusal<E>> {
+    if r.status != 200 {
+        return Err(Status(r.status));
+    }
+    if r.cut || r.body.len() > cap {
+        return Err(Extract(ExtractError::PageTooLarge));
+    }
+    let mut parts = field(r, "Content-Type")?.ok_or(MediaType)?.split(';');
+    let media = parts.next().unwrap_or_default().trim();
+    if !["text/xml", "application/xml"]
+        .iter()
+        .any(|m| media.eq_ignore_ascii_case(m))
+    {
+        return Err(MediaType);
+    }
+    if charset(parts)?.is_some_and(|c| !c.eq_ignore_ascii_case("utf-8")) {
+        return Err(Encoding);
+    }
+    Ok(())
+}

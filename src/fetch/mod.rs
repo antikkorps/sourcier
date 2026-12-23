@@ -101,6 +101,8 @@ mod display;
 /// Distinct causes of a failed fetch.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Refusal<E> {
+    /// Additional exploration restriction.
+    Exploration(Restriction),
     /// Malformed URL or missing host.
     InvalidUrl,
     /// Scheme disabled.
@@ -172,3 +174,6 @@ pub fn fetch_and_extract<T: Transport>(
         reason: Refusal::Extract(e),
     })
 }
+mod explore;
+pub use explore::*;
+mod target;
