@@ -4,6 +4,8 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- CLI errors now identify the site's robots.txt as the source of AI refusals.
+
 - Respect robots.txt refusals for AI agents and content signals. Report
   indexing restrictions through `no_index` and a CLI warning.
 

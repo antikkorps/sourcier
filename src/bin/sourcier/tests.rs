@@ -257,3 +257,28 @@ fn indexing_notice() {
     );
     assert!(!String::from_utf8(out).unwrap().contains("no_index"));
 }
+
+#[test]
+fn ai_refusal_sentences() {
+    for (signal, expected) in [
+        (
+            false,
+            "sourcier: the site's robots.txt refuses AI agents: group GPTBot.\n",
+        ),
+        (
+            true,
+            "sourcier: the site's robots.txt refuses AI agents: Content-Signal: ai-input=no in the group for GPTBot.\n",
+        ),
+    ] {
+        let failure = super::Failure::from(FetchError {
+            url: "https://example.org/a?private".into(),
+            reason: Refusal::AiRefused {
+                group: "GPTBot",
+                signal,
+            },
+        });
+        let mut err = vec![];
+        assert_eq!(failure.report(&mut err), std::process::ExitCode::from(3));
+        assert_eq!(String::from_utf8(err).unwrap(), expected);
+    }
+}

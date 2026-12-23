@@ -58,7 +58,11 @@ impl From<FetchError<NetError>> for Failure {
                 text.trim_end_matches('.').to_owned()
             }
             _ => {
-                e.url = "the request".into();
+                e.url = match e.reason {
+                    Refusal::AiRefused { .. } => "the site's robots.txt",
+                    _ => "the request",
+                }
+                .into();
                 e.to_string()
             }
         };
@@ -139,14 +143,18 @@ fn run() -> Result<(), Failure> {
     })
 }
 
+impl Failure {
+    fn report(self, err: &mut impl Write) -> ExitCode {
+        if !self.1.is_empty() {
+            let _ = writeln!(err, "sourcier: {}.", self.1);
+        }
+        ExitCode::from(self.0)
+    }
+}
+
 fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
-        Err(Failure(code, msg)) => {
-            if !msg.is_empty() {
-                let _ = writeln!(io::stderr().lock(), "sourcier: {msg}.");
-            }
-            ExitCode::from(code)
-        }
+        Err(failure) => failure.report(&mut io::stderr().lock()),
     }
 }
