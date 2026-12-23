@@ -1,4 +1,7 @@
+mod agents;
+use super::Refusal;
 use super::{Response, Stop, pattern};
+use agents::{AGENTS, Groups, LEGACY, OURS};
 use std::time::Duration;
 
 #[derive(Default)]
@@ -11,21 +14,49 @@ pub(super) struct Rules {
     in_rules: bool,
     delay_group: u8,
     after_delay: bool,
+    groups: Groups,
     // Store unexpanded values so escaping cannot inflate the cache.
-    paths: String,
+    paths: Vec<(u32, bool, Box<str>)>,
 }
 impl Rules {
-    pub fn allowed(&self, target: &str) -> bool {
+    pub fn check<E>(&self, target: &str) -> Result<bool, Refusal<E>> {
+        let active = if self.rank == 2 { OURS } else { OURS - 1 };
+        let best = self.winners(target, active);
+        if !best[AGENTS.len()].1 || !best[0].1 || !best[AGENTS.len() - 1].1 {
+            return Err(Refusal::Disallowed);
+        }
+        if let Some(i) = best.iter().position(|&(_, allow)| !allow) {
+            return Err(Refusal::AiRefused {
+                group: AGENTS[i],
+                signal: false,
+            });
+        }
+        if let Some(group) = self.groups.refusal(active) {
+            return Err(Refusal::AiRefused {
+                group,
+                signal: true,
+            });
+        }
+        Ok(self.groups.no_index(active))
+    }
+    fn winners(&self, target: &str, active: u32) -> [(usize, bool); AGENTS.len() + 1] {
         let path = pattern::normalize(&target.replace('*', "%2A").replace('$', "%24"));
-        self.paths
-            .lines()
-            .filter_map(|line| {
-                let (flag, value) = line.split_at(1);
-                let p = normalize_rule(value);
-                pattern::matches(&p, &path).then_some((p.len(), flag == "+"))
-            })
-            .max()
-            .is_none_or(|(_, allow)| allow)
+        let mut best = [(0, true); AGENTS.len() + 1];
+        for &(members, allow, ref value) in &self.paths {
+            let mut bits = members & (active | LEGACY);
+            if bits == 0 {
+                continue;
+            }
+            let p = normalize_rule(value);
+            if pattern::matches(&p, &path) {
+                while bits != 0 {
+                    let slot = &mut best[bits.trailing_zeros() as usize];
+                    *slot = (*slot).max((p.len(), allow));
+                    bits &= bits - 1;
+                }
+            }
+        }
+        best
     }
     fn agent(&mut self, name: &str) {
         if self.in_rules {
@@ -37,20 +68,20 @@ impl Rules {
             self.delay_group = 0;
             self.after_delay = false;
         }
-        let token = name
-            .split(|c: char| !c.is_ascii_alphabetic() && c != '-' && c != '_')
-            .next()
-            .unwrap_or_default();
-        let rank = if token.eq_ignore_ascii_case("sourcier") {
-            2
-        } else {
-            u8::from(name == "*")
+        let bit = agents::mask(name);
+        self.groups.agent(bit);
+        let rank = match bit {
+            OURS => 2,
+            1 => 1,
+            _ => 0,
         };
         self.current = self.current.max(rank);
         self.delay_group = self.delay_group.max(rank);
         if rank > self.rank {
             self.rank = rank;
-            self.paths.clear();
+            if rank == 2 {
+                self.paths.clear();
+            }
             self.delay = None;
         }
     }
@@ -63,34 +94,45 @@ impl Rules {
             self.agent(value);
             return;
         }
+        if key.eq_ignore_ascii_case("content-signal") {
+            self.groups.signal(value);
+            return;
+        }
         if key.eq_ignore_ascii_case("sitemap") {
             self.maps.push_str(value);
             self.maps.push('\n');
             return;
         }
         if key.eq_ignore_ascii_case("crawl-delay") {
-            self.after_delay = true;
-            if self.delay_group != 0 && self.delay_group == self.rank {
-                let old = self.delay.unwrap_or(Ok(Duration::ZERO));
-                self.delay = Some(old.and_then(|v| delay(value).map(|d| d.max(v))));
-            }
+            self.record_delay(value);
             return;
         }
         let allow = key.eq_ignore_ascii_case("allow");
-        if !allow && !key.eq_ignore_ascii_case("disallow") {
-            return;
+        if allow || key.eq_ignore_ascii_case("disallow") {
+            self.path(value, allow);
         }
-        self.in_rules = true;
+    }
+    fn record_delay(&mut self, value: &str) {
         self.after_delay = true;
-        self.path(value, allow);
+        if self.delay_group != 0 && self.delay_group == self.rank {
+            let old = self.delay.unwrap_or(Ok(Duration::ZERO));
+            self.delay = Some(old.and_then(|v| delay(value).map(|d| d.max(v))));
+        }
     }
     fn path(&mut self, value: &str, allow: bool) {
-        if self.current == 0 || self.current != self.rank || !value.starts_with(['/', '*']) {
-            return;
+        self.in_rules = true;
+        self.after_delay = true;
+
+        self.groups.rule();
+        // Content-Signal ends a group for the new rules. Also keep the original
+        // stage 2a winner so that splitting a group cannot lift a denial.
+        let mut members = self.groups.current;
+        if self.current != 0 && self.current == self.rank {
+            members |= LEGACY;
         }
-        self.paths.push(if allow { '+' } else { '-' });
-        self.paths.push_str(value);
-        self.paths.push('\n');
+        if members != 0 && value.starts_with(['/', '*']) {
+            self.paths.push((members, allow, value.into()));
+        }
     }
 }
 fn normalize_rule(value: &str) -> String {

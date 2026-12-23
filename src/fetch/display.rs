@@ -17,6 +17,19 @@ impl<E: Display> Display for FetchError<E> {
             InvalidLocation => "returned an invalid redirect target",
             MissingLocation => "redirected without a Location header",
             RedirectLimit => "exceeded the redirect limit",
+            AiRefused {
+                group,
+                signal: false,
+            } => return write!(f, "refuses AI agents: group {group}"),
+            AiRefused {
+                group,
+                signal: true,
+            } => {
+                return write!(
+                    f,
+                    "refuses AI agents: Content-Signal: ai-input=no in the group for {group}"
+                );
+            }
             Disallowed => "is disallowed by robots.txt",
             Robots(e) => return write!(f, "was blocked by robots.txt because {e}"),
             Status(code) => return write!(f, "returned HTTP status {code}"),

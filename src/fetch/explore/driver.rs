@@ -107,7 +107,7 @@ impl<'a, T: ExploreTransport> Explorer<'a, T> {
         let raw = &c.url;
         let l = &self.o.fetch;
         let u = policy::parse(raw, None, l.extract.url)?;
-        let (u, r, chain) = policy::read(
+        let result = policy::read(
             u,
             l,
             self.t,
@@ -115,16 +115,9 @@ impl<'a, T: ExploreTransport> Explorer<'a, T> {
             &mut self.files,
             None,
         )?;
-        let p = policy::page(u, r, chain, self.time, l)?;
-        crate::extract_with_kind(
-            &p.bytes,
-            &p.url,
-            self.time,
-            l.extract,
-            p.kind,
-            p.charset.as_deref(),
-        )
-        .map_err(|e| policy::fail(&p.url, Refusal::Extract(e)))
+        let p = policy::page(result, self.time, l)?;
+        p.extract(l.extract)
+            .map_err(|e| policy::fail(&p.url, Refusal::Extract(e)))
     }
     fn accept(&mut self, d: Document, depth: usize) -> Event<T::Error> {
         for link in &d.links {

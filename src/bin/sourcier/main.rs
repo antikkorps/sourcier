@@ -58,7 +58,11 @@ impl From<FetchError<NetError>> for Failure {
                 text.trim_end_matches('.').to_owned()
             }
             _ => {
-                e.url = "the request".into();
+                e.url = match e.reason {
+                    Refusal::AiRefused { .. } => "the site's robots.txt",
+                    _ => "the request",
+                }
+                .into();
                 e.to_string()
             }
         };
@@ -122,14 +126,7 @@ fn remote(
         None => timestamp()?,
     };
     let p = sourcier::fetch(url, time, &limits, t)?;
-    let d = extract_with_kind(
-        &p.bytes,
-        &p.url,
-        time,
-        limits.extract,
-        p.kind,
-        p.charset.as_deref(),
-    )?;
+    let d = p.extract(limits.extract)?;
     Ok((d, p.chain))
 }
 
@@ -137,7 +134,7 @@ fn run() -> Result<(), Failure> {
     let args = args::parse(std::env::args_os().skip(1)).map_err(|msg| Failure(2, msg))?;
     let (doc, chain) = document(args, NetTransport::new)?;
     let mut out = io::BufWriter::new(io::stdout().lock());
-    output::emit(&mut out, &doc, &chain).map_err(|e| {
+    output::emit(&mut out, &mut io::stderr().lock(), &doc, &chain).map_err(|e| {
         if e.kind() == io::ErrorKind::BrokenPipe {
             Failure(1, String::new())
         } else {
@@ -146,14 +143,18 @@ fn run() -> Result<(), Failure> {
     })
 }
 
+impl Failure {
+    fn report(self, err: &mut impl Write) -> ExitCode {
+        if !self.1.is_empty() {
+            let _ = writeln!(err, "sourcier: {}.", self.1);
+        }
+        ExitCode::from(self.0)
+    }
+}
+
 fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
-        Err(Failure(code, msg)) => {
-            if !msg.is_empty() {
-                let _ = writeln!(io::stderr().lock(), "sourcier: {msg}.");
-            }
-            ExitCode::from(code)
-        }
+        Err(failure) => failure.report(&mut io::stderr().lock()),
     }
 }

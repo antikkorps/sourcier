@@ -126,6 +126,18 @@ takes the stricter option where RFC 9309 allows a choice. The robots limit
 is at least 512,000 bytes. Invalid UTF-8 lines and a trailing line cut by
 the limit are ignored.
 
+A group naming `sourcier` takes precedence. Otherwise the wildcard and
+every [listed AI agent](src/fetch/robots/agents.rs) must permit the path.
+Repeated groups merge per token. A `Content-Signal` starts a rule section
+without lifting any existing path denial. Only the value `yes` permits
+a stated use. A refusal of `ai-input` blocks the request. A refusal of
+`search` on any hop sets `FetchedPage.no_index` and `Document.no_index`.
+Use `FetchedPage::extract` to preserve this flag when extracting later.
+The CLI warns on standard error and keeps the v2 JSON unchanged.
+
+Sourcier cannot recognize refusals expressed only in prose, comments or
+site terms. Callers remain responsible for choosing which sites to read.
+
 Header accounting includes four bytes per field for a colon, space and
 CRLF in addition to the name and value. The transport must bound input
 while reading, preserve individual fields and never silently trim an

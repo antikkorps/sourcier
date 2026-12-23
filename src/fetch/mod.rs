@@ -75,6 +75,8 @@ pub trait Transport {
 /// A complete page ready for extraction.
 #[derive(Debug, PartialEq, Eq)]
 pub struct FetchedPage {
+    /// A robots search signal on at least one hop forbids indexing.
+    pub no_index: bool,
     /// Kind declared by the final response.
     pub kind: crate::PageKind,
     /// Unquoted charset token from the final HTTP response.
@@ -127,6 +129,13 @@ pub enum Refusal<E> {
     RedirectLimit,
     /// Robots rule denies access.
     Disallowed,
+    /// An AI group or content signal refused the page.
+    AiRefused {
+        /// Canonical robots product token or wildcard.
+        group: &'static str,
+        /// True for an ai-input refusal, false for a path rule.
+        signal: bool,
+    },
     /// Robots unavailable or refused.
     Robots(Box<FetchError<E>>),
     /// Unacceptable status.
@@ -161,15 +170,7 @@ pub fn fetch_and_extract<T: Transport>(
     f: &mut T,
 ) -> Result<Document, FetchError<T::Error>> {
     let p = fetch(url, time, l, f)?;
-    crate::extract_with_kind(
-        &p.bytes,
-        &p.url,
-        time,
-        l.extract,
-        p.kind,
-        p.charset.as_deref(),
-    )
-    .map_err(|e| FetchError {
+    p.extract(l.extract).map_err(|e| FetchError {
         url: p.url,
         reason: Refusal::Extract(e),
     })
@@ -177,3 +178,19 @@ pub fn fetch_and_extract<T: Transport>(
 mod explore;
 pub use explore::*;
 mod target;
+
+impl FetchedPage {
+    /// Extract while retaining robots indexing restrictions from the entire chain.
+    pub fn extract(&self, limits: Limits) -> Result<Document, ExtractError> {
+        let mut d = crate::extract_with_kind(
+            &self.bytes,
+            &self.url,
+            self.retrieved_at,
+            limits,
+            self.kind,
+            self.charset.as_deref(),
+        )?;
+        d.no_index = self.no_index;
+        Ok(d)
+    }
+}

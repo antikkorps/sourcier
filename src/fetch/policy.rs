@@ -19,8 +19,8 @@ pub fn fetch<T: Transport>(
 ) -> Result<FetchedPage, FetchError<T::Error>> {
     valid(l).map_err(|e| fail("<input>", Extract(e)))?;
     let u = parse(url, None, l.extract.url)?;
-    let (u, r, chain) = read(u, l, f, &mut (), &mut robots::Files::new(), None)?;
-    page(u, r, chain, time, l)
+    let result = read(u, l, f, &mut (), &mut robots::Files::new(), None)?;
+    page(result, time, l)
 }
 pub(super) fn valid(l: &FetchLimits) -> Result<(), ExtractError> {
     if l.robots < 512000 || l.headers == 0 || l.addresses == 0 {
@@ -40,6 +40,12 @@ pub(super) trait Gate<T: Transport> {
     }
 }
 impl<T: Transport> Gate<T> for () {}
+pub(super) struct Retrieved {
+    url: Url,
+    pub response: Response,
+    chain: Vec<String>,
+    no_index: bool,
+}
 pub(super) fn read<T: Transport>(
     u: Url,
     l: &FetchLimits,
@@ -47,28 +53,38 @@ pub(super) fn read<T: Transport>(
     gate: &mut dyn Gate<T>,
     files: &mut robots::Files,
     map: Option<usize>,
-) -> Result<(Url, Response, Vec<String>), FetchError<T::Error>> {
+) -> Result<Retrieved, FetchError<T::Error>> {
     let mut session = Session {
         f,
         l,
         gate,
         map,
         pins: BTreeMap::new(),
+        no_index: false,
         files,
     };
     let mut chain = Vec::new();
     let (u, r) = session.follow(u, Some(&mut chain))?;
-    Ok((u, r, chain))
+    Ok(Retrieved {
+        url: u,
+        response: r,
+        chain,
+        no_index: session.no_index,
+    })
 }
 pub(super) fn page<E>(
-    u: Url,
-    r: Response,
-    chain: Vec<String>,
+    Retrieved {
+        url: u,
+        response: r,
+        chain,
+        no_index,
+    }: Retrieved,
     time: i64,
     l: &FetchLimits,
 ) -> Result<FetchedPage, FetchError<E>> {
     let (kind, charset) = headers::page(&r, l.extract.page).map_err(|e| fail(u.as_str(), e))?;
     Ok(FetchedPage {
+        no_index,
         kind,
         charset: charset.map(str::to_owned),
         url: u.into(),
@@ -78,6 +94,7 @@ pub(super) fn page<E>(
     })
 }
 struct Session<'a, T: Transport> {
+    no_index: bool,
     gate: &'a mut dyn Gate<T>,
     map: Option<usize>,
     f: &'a mut T,
@@ -160,11 +177,8 @@ impl<'a, T: Transport> Session<'a, T> {
             .and_then(Option::as_mut)
             .ok_or(Disallowed)?;
         self.gate.rules(u, rules)?;
-        if rules.allowed(&u[Position::BeforePath..]) {
-            Ok(())
-        } else {
-            Err(Disallowed)
-        }
+        self.no_index |= rules.check(&u[Position::BeforePath..])?;
+        Ok(())
     }
     fn robots_file(&mut self, u: &Url) -> Result<robots::Rules, Refusal<T::Error>> {
         let start =
