@@ -178,3 +178,19 @@ impl TreeSink for Tree {
     fn add_attrs_if_missing(&self, _: &usize, _: Vec<Attribute>) {}
     fn append_doctype_to_document(&self, _: StrTendril, _: StrTendril, _: StrTendril) {}
 }
+
+#[test]
+fn moving_an_earlier_sibling_updates_the_insertion_index() {
+    use NodeOrText::AppendNode;
+
+    // TreeSink allows an attached node here even though html5ever currently
+    // detaches moved nodes before calling the sink.
+    let tree = Tree::new(8);
+    let root = tree.get_document();
+    let [first, middle, last] = ["a", "b", "c"].map(|s| tree.create_comment(s.into()));
+    for id in [first, middle, last] {
+        tree.append(&root, AppendNode(id));
+    }
+    tree.append_before_sibling(&last, AppendNode(first));
+    assert_eq!(tree.finish().unwrap()[root].children, [middle, first, last]);
+}
