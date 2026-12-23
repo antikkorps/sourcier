@@ -174,6 +174,10 @@ fn a_page_that_cannot_be_kept_is_refused_with_the_reason() {
     assert!(bad(&|p| p.page_sha256 = "A".repeat(64)));
     assert!(bad(&|p| p.page_sha256 = "g".repeat(64)));
     assert!(bad(&|p| p.passages[0].text.clear()));
+    assert!(bad(&|p| {
+        p.passages[0].text.clear();
+        p.passages[0].end = p.passages[0].start;
+    }));
     assert!(bad(&|p| p.passages[0].end += 1));
     assert!(bad(&|p| p.passages.swap(0, 1)));
     assert!(bad(&|p| p.passages[1].start = p.passages[0].end - 1));
@@ -340,4 +344,136 @@ fn passage_fields_come_back_as_given() {
         end: 0,
         preformatted: false,
     };
+}
+
+#[test]
+fn a_file_lying_about_its_counts_is_refused_before_anything_is_reserved() {
+    let d = committed(&[page("https://a.test/", &["one", "two"])]);
+    let file = d.join("passages.bin");
+    let good = std::fs::read(&file).unwrap();
+    let with = |at: usize, bytes: &[u8]| {
+        let mut b = good.clone();
+        b[at..at + bytes.len()].copy_from_slice(bytes);
+        std::fs::write(&file, b).unwrap();
+        Scan::open(&d, Limits::default()).err()
+    };
+    // The header's count of passages, one more and one less than the file holds.
+    assert!(matches!(
+        with(24, &3_u64.to_le_bytes()),
+        Some(Error::Corrupt(_))
+    ));
+    assert!(matches!(
+        with(24, &1_u64.to_le_bytes()),
+        Some(Error::Corrupt(_))
+    ));
+    // A page announcing four thousand million passages: refused, not allocated.
+    let count = 32 + 4 + "https://a.test/".len() + 4 + "Title of https://a.test/".len() + 8 + 64;
+    assert_eq!(good[count..count + 4], 2_u32.to_le_bytes());
+    assert!(matches!(
+        with(count, &u32::MAX.to_le_bytes()),
+        Some(Error::Corrupt(_))
+    ));
+}
+
+#[test]
+fn a_reader_with_narrower_limits_refuses_what_is_over_them() {
+    let p = Page {
+        title: "a long title".into(),
+        ..page("https://a.test/", &["short", "a longer passage"])
+    };
+    let d = committed(&[p]);
+    let narrow = |limits: Limits| Scan::open(&d, limits).err();
+    assert_eq!(
+        narrow(Limits {
+            url_bytes: 14,
+            ..Limits::default()
+        }),
+        Some(Error::UrlTooLong {
+            limit: 14,
+            bytes: 15
+        })
+    );
+    assert_eq!(
+        narrow(Limits {
+            title_bytes: 11,
+            ..Limits::default()
+        }),
+        Some(Error::TitleTooLong {
+            limit: 11,
+            bytes: 12
+        })
+    );
+    assert_eq!(
+        narrow(Limits {
+            passage_bytes: 15,
+            ..Limits::default()
+        }),
+        Some(Error::PassageTooLong {
+            limit: 15,
+            bytes: 16,
+            passage: 1
+        })
+    );
+    assert_eq!(
+        narrow(Limits {
+            url_bytes: 15,
+            title_bytes: 12,
+            passage_bytes: 16,
+            ..Limits::default()
+        }),
+        None
+    );
+}
+
+#[test]
+fn a_commit_over_the_stores_size_is_refused_and_the_old_state_stands() {
+    let d = committed(&[page("a", &["one"])]);
+    let size = std::fs::metadata(d.join("passages.bin")).unwrap().len() as usize;
+    let limits = Limits {
+        store_bytes: size,
+        ..Limits::default()
+    };
+    let mut w = Writer::open(
+        &d,
+        &Settings {
+            limits,
+            ..Settings::default()
+        },
+    )
+    .unwrap();
+    w.replace(page("b", &["two"])).unwrap();
+    assert!(
+        matches!(w.commit(), Err(Error::StoreTooLarge { limit, bytes }) if limit == size && bytes > size)
+    );
+    assert_eq!(urls(&open(&d)), ["a"]);
+}
+
+#[test]
+fn a_page_replaced_is_not_counted_twice_and_a_url_is_compared_whole() {
+    let limits = Limits {
+        passages: 3,
+        ..Limits::default()
+    };
+    let mut w = Writer::open(
+        &dir(),
+        &Settings {
+            limits,
+            ..Settings::default()
+        },
+    )
+    .unwrap();
+    w.replace(page("a", &["one", "two"])).unwrap();
+    w.replace(page("ab", &["three"])).unwrap();
+    // Two passages replace two: still three in all, at the limit.
+    w.replace(page("a", &["uno", "dos"])).unwrap();
+    // Removing "a" leaves "ab".
+    w.remove("a");
+    w.replace(page("c", &["x", "y"])).unwrap();
+    assert_eq!(
+        w.replace(page("d", &["z"])),
+        Err(Error::TooManyPassages {
+            limit: 3,
+            passages: 4
+        })
+    );
 }

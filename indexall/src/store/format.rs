@@ -130,7 +130,7 @@ fn passage(r: &mut Reader, limits: &Limits, index: usize) -> Result<Passage, Err
     })
 }
 
-fn page(r: &mut Reader, limits: &Limits, read: &mut usize, announced: u64) -> Result<Page, Error> {
+fn page(r: &mut Reader, limits: &Limits, read: &mut usize) -> Result<Page, Error> {
     let url = r.text(limits.url_bytes, |limit, bytes| Error::UrlTooLong {
         limit,
         bytes,
@@ -142,12 +142,10 @@ fn page(r: &mut Reader, limits: &Limits, read: &mut usize, announced: u64) -> Re
     let retrieved_at = i64::from_le_bytes(r.array()?);
     let sha = String::from_utf8(r.take(SHA_HEX)?.to_vec());
     let page_sha256 = sha.map_err(|_| Error::Corrupt("a digest is not text"))?;
-    let count = r.u32()?;
-    if (*read + count) as u64 > announced {
-        return Err(Error::Corrupt("more passages than the file announces"));
-    }
-    let mut passages = Vec::with_capacity(count);
-    for _ in 0..count {
+    // Nothing is reserved on the file's word: a count it lies about ends
+    // with the file, and the totals are compared at the end.
+    let mut passages = Vec::new();
+    for _ in 0..r.u32()? {
         passages.push(passage(r, limits, *read)?);
         *read += 1;
     }
@@ -166,7 +164,7 @@ pub(crate) fn decode(bytes: &[u8], limits: &Limits) -> Result<(Vec<Page>, Accent
     let (accents, count, announced) = header(&mut r, limits)?;
     let (mut pages, mut read) = (Vec::new(), 0);
     for _ in 0..count {
-        pages.push(page(&mut r, limits, &mut read, announced)?);
+        pages.push(page(&mut r, limits, &mut read)?);
     }
     if !r.0.is_empty() || read as u64 != announced {
         return Err(Error::Corrupt(
