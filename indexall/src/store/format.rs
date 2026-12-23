@@ -173,7 +173,8 @@ fn page(r: &mut Reader, limits: &Limits, read: &mut usize, announced: u64) -> Re
     }
     let mut passages = Vec::new();
     for _ in 0..count {
-        passages.push(passage(r, limits, *read)?);
+        // Named by its place in its page, as the writer names it.
+        passages.push(passage(r, limits, passages.len())?);
         *read += 1;
     }
     Ok(Page {

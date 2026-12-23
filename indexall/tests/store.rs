@@ -640,14 +640,10 @@ fn a_file_well_formed_and_impossible_is_refused_by_the_reader_and_by_the_writer(
     bytes.extend(0_u32.to_le_bytes());
     bytes[24..32].copy_from_slice(&0_u64.to_le_bytes());
     std::fs::write(&file, bytes).unwrap();
-    assert!(matches!(
-        Scan::open(&d, Limits::default()).err(),
-        Some(Error::Corrupt(_))
-    ));
-    assert!(matches!(
-        Writer::open(&d, &Settings::default()).err(),
-        Some(Error::Corrupt(_))
-    ));
+    // One page against a total of no passage: refused on the counts, before the page is read.
+    let counts = Some(Error::Corrupt("more pages than passages"));
+    assert_eq!(Scan::open(&d, Limits::default()).err(), counts);
+    assert_eq!(Writer::open(&d, &Settings::default()).err(), counts);
 }
 
 #[test]
@@ -709,7 +705,8 @@ fn a_store_whose_limit_cannot_hold_an_empty_file_is_refused_at_once() {
         ..Settings::default()
     };
     for too_small in [0, 31] {
-        let d = dir();
+        // A place that does not exist yet: refused before anything is made there.
+        let d = dir().join("not made");
         assert_eq!(
             Writer::open(&d, &s(too_small)).err(),
             Some(Error::StoreTooLarge {
@@ -717,10 +714,46 @@ fn a_store_whose_limit_cannot_hold_an_empty_file_is_refused_at_once() {
                 bytes: 32
             })
         );
-        assert!(!d.join("passages.bin").exists());
+        assert!(!d.exists());
     }
     let d = dir();
     Writer::open(&d, &s(32)).unwrap().commit().unwrap();
     assert_eq!(std::fs::metadata(d.join("passages.bin")).unwrap().len(), 32);
     assert!(Scan::open(&d, s(32).limits).is_ok() && Writer::open(&d, &s(32)).is_ok());
+}
+
+#[test]
+fn a_passage_too_long_is_named_by_its_place_in_its_page_whoever_finds_it() {
+    let pages = [page("a", &["x", "w"]), page("b", &["y", "longer"])];
+    let d = committed(&pages);
+    let limits = Limits {
+        passage_bytes: 5,
+        ..Limits::default()
+    };
+    let named = Some(Error::PassageTooLong {
+        limit: 5,
+        bytes: 6,
+        passage: 1,
+    });
+    assert_eq!(Scan::open(&d, limits).err(), named);
+    assert_eq!(
+        Writer::open(
+            &d,
+            &Settings {
+                limits,
+                ..Settings::default()
+            }
+        )
+        .err(),
+        named
+    );
+    let mut w = Writer::open(
+        &dir(),
+        &Settings {
+            limits,
+            ..Settings::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(w.replace(pages[1].clone()).err(), named);
 }
