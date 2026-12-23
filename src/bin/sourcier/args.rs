@@ -16,16 +16,21 @@ pub enum Args {
         timeout: Duration,
     },
 }
-type Options = BTreeMap<String, String>;
-type Usage<T> = Result<T, String>;
+pub(super) type Options = BTreeMap<String, String>;
+pub(super) type Usage<T> = Result<T, String>;
 
 fn option(cmd: &str, key: &str) -> Usage<()> {
     let required = match key {
         "--time" | "--page-bytes" | "--url-bytes" | "--passage-bytes" | "--depth"
         | "--tag-bytes" | "--links" => return Ok(()),
         "--url" | "--kind" => "extract",
+        // What reads the network: `find` reads it too, when given `--from`.
         "--redirects" | "--robots-bytes" | "--addresses" | "--header-bytes" | "--allowed"
-        | "--timeout-seconds" => "fetch",
+        | "--timeout-seconds" => match cmd {
+            "find" => return Ok(()),
+            _ => "fetch",
+        },
+        "--store" | "--from" | "--pages" | "--hits" | "--match" | "--budget-seconds" => "find",
         _ => {
             // An unknown option can contain terminal controls or an attached secret.
             let name = key.split('=').next().unwrap_or_default();
@@ -62,13 +67,16 @@ fn insert_option(
     Ok(())
 }
 
-fn collect(cmd: &str, mut args: impl Iterator<Item = OsString>) -> Usage<(OsString, Options)> {
+pub(super) fn collect(
+    cmd: &str,
+    mut args: impl Iterator<Item = OsString>,
+) -> Usage<(OsString, Options)> {
     let mut options = Options::new();
     let mut operand = None;
-    let (one, missing) = if cmd == "fetch" {
-        ("one URL", "a URL")
-    } else {
-        ("one file", "a file")
+    let (one, missing) = match cmd {
+        "fetch" => ("one URL", "a URL"),
+        "find" => ("one query", "a query"),
+        _ => ("one file", "a file"),
     };
     let mut literal = false;
     while let Some(arg) = args.next() {
@@ -91,7 +99,7 @@ fn collect(cmd: &str, mut args: impl Iterator<Item = OsString>) -> Usage<(OsStri
     Ok((operand, options))
 }
 
-fn number(opts: &mut Options, key: &str, default: usize, min: usize) -> Usage<usize> {
+pub(super) fn number(opts: &mut Options, key: &str, default: usize, min: usize) -> Usage<usize> {
     let Some(raw) = opts.remove(key) else {
         return Ok(default);
     };
@@ -110,7 +118,7 @@ fn pair(s: &str) -> Option<(String, u16)> {
     (port != 0).then(|| (scheme.into(), port))
 }
 
-fn network(opts: &mut Options, l: &mut FetchLimits) -> Usage<Duration> {
+pub(super) fn network(opts: &mut Options, l: &mut FetchLimits) -> Usage<Duration> {
     l.redirects = number(opts, "--redirects", l.redirects, 0)?;
     l.robots = number(opts, "--robots-bytes", l.robots, 512000)?;
     l.addresses = number(opts, "--addresses", l.addresses, 1)?;
@@ -128,7 +136,7 @@ fn network(opts: &mut Options, l: &mut FetchLimits) -> Usage<Duration> {
     ))
 }
 
-fn limits(o: &mut Options) -> Usage<Limits> {
+pub(super) fn limits(o: &mut Options) -> Usage<Limits> {
     Ok(Limits {
         page: number(o, "--page-bytes", 4194304, 1)?,
         url: number(o, "--url-bytes", 8192, 1)?,
@@ -143,16 +151,11 @@ pub fn parse(mut args: impl Iterator<Item = OsString>) -> Usage<Args> {
     let command = args.next();
     let cmd = match command.as_deref().and_then(|v| v.to_str()) {
         Some(cmd @ ("extract" | "fetch")) => cmd,
-        _ => return Err("expected the command fetch or extract".into()),
+        _ => return Err("expected the command fetch, extract or find".into()),
     };
     let (operand, mut o) = collect(cmd, args)?;
     let bounds = limits(&mut o)?;
-    let (min, max) = (i64::MIN, i64::MAX);
-    let time = o
-        .remove("--time")
-        .map(|t| t.parse())
-        .transpose()
-        .map_err(|_| format!("--time must be an integer from {min} to {max}"))?;
+    let time = time(&mut o)?;
     if cmd == "extract" {
         return local(operand, &mut o, time, bounds);
     }
@@ -166,6 +169,14 @@ pub fn parse(mut args: impl Iterator<Item = OsString>) -> Usage<Args> {
         limits,
         timeout,
     })
+}
+
+pub(super) fn time(o: &mut Options) -> Usage<Option<i64>> {
+    let (min, max) = (i64::MIN, i64::MAX);
+    o.remove("--time")
+        .map(|t| t.parse())
+        .transpose()
+        .map_err(|_| format!("--time must be an integer from {min} to {max}"))
 }
 
 fn local(operand: OsString, o: &mut Options, time: Option<i64>, bounds: Limits) -> Usage<Args> {

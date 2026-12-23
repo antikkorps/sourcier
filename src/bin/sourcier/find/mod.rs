@@ -1,0 +1,75 @@
+//! `find`: from a query to passages. Pages are read into a store first when
+//! a starting URL is given; then the store, as committed, is asked.
+pub mod args;
+mod output;
+mod read;
+#[cfg(test)]
+mod tests;
+
+use crate::Failure;
+use indexall::{Error, Match, Query, Scan, Settings};
+use sourcier::{ExploreTransport, FetchLimits, NetError};
+use std::{io::Write, path::PathBuf, time::Duration};
+
+pub struct Find {
+    pub query: String,
+    pub store: PathBuf,
+    pub from: Option<String>,
+    pub pages: usize,
+    pub hits: usize,
+    pub mode: Match,
+    pub time: Option<i64>,
+    pub limits: FetchLimits,
+    pub timeout: Duration,
+    pub budget: Duration,
+}
+
+/// The store keeps what extraction gives: one limit for both, not two.
+fn settings(limits: &sourcier::Limits) -> Settings {
+    let mut settings = Settings::default();
+    settings.limits.passage_bytes = limits.passage;
+    settings.limits.url_bytes = limits.url;
+    settings
+}
+
+/// A limit passed is a refusal of content; anything else is the machine's
+/// or the store's own state.
+fn store(e: Error) -> Failure {
+    use Error::*;
+    let code = match e {
+        PassageTooLong { .. }
+        | TooManyPassages { .. }
+        | UrlTooLong { .. }
+        | TitleTooLong { .. }
+        | StoreTooLarge { .. }
+        | InvalidPage(_)
+        | Overflow => 3,
+        _ => 1,
+    };
+    Failure(code, e.to_string())
+}
+
+fn asked(e: Error) -> Failure {
+    Failure(2, e.to_string())
+}
+
+pub fn run<T: ExploreTransport<Error = NetError>>(
+    f: Find,
+    transport: impl FnOnce(Duration) -> T,
+    out: &mut impl Write,
+    err: &mut impl Write,
+) -> Result<(), Failure> {
+    let settings = settings(&f.limits.extract);
+    // A query nobody can answer is refused before a site is asked anything.
+    Query::parse(&f.query, f.mode, &settings).map_err(asked)?;
+    if let Some(from) = &f.from {
+        let time = match f.time {
+            Some(n) => n,
+            None => crate::timestamp()?,
+        };
+        read::pages(&f, from, time, &settings, &mut transport(f.timeout), err)?;
+    }
+    let scan = Scan::open(&f.store, settings.limits).map_err(store)?;
+    let found = scan.search(&f.query, f.mode, f.hits).map_err(asked)?;
+    output::emit(out, &f, &scan, &found).map_err(crate::written)
+}

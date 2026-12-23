@@ -141,6 +141,8 @@ fn unicode_and_controls_in_passages() {
     assert_eq!(rebuild(cmd), fs::read_to_string(path).unwrap());
 }
 
+#[path = "cli/find.rs"]
+mod find;
 #[path = "cli/usage.rs"]
 mod usage;
 

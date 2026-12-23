@@ -1,4 +1,5 @@
 mod args;
+mod find;
 mod output;
 #[cfg(test)]
 mod tests;
@@ -130,17 +131,27 @@ fn remote(
     Ok((d, p.chain))
 }
 
+/// A reader that went away is not worth a sentence.
+fn written(e: io::Error) -> Failure {
+    if e.kind() == io::ErrorKind::BrokenPipe {
+        Failure(1, String::new())
+    } else {
+        Failure(1, "cannot write the output".into())
+    }
+}
+
 fn run() -> Result<(), Failure> {
-    let args = args::parse(std::env::args_os().skip(1)).map_err(|msg| Failure(2, msg))?;
-    let (doc, chain) = document(args, NetTransport::new)?;
+    let args = std::env::args_os().skip(1);
+    let command = find::args::command(args).map_err(|msg| Failure(2, msg))?;
     let mut out = io::BufWriter::new(io::stdout().lock());
-    output::emit(&mut out, &mut io::stderr().lock(), &doc, &chain).map_err(|e| {
-        if e.kind() == io::ErrorKind::BrokenPipe {
-            Failure(1, String::new())
-        } else {
-            Failure(1, "cannot write the output".into())
+    let mut err = io::stderr().lock();
+    match command {
+        find::args::Command::Find(f) => find::run(*f, NetTransport::new, &mut out, &mut err),
+        find::args::Command::Page(args) => {
+            let (doc, chain) = document(args, NetTransport::new)?;
+            output::emit(&mut out, &mut err, &doc, &chain).map_err(written)
         }
-    })
+    }
 }
 
 impl Failure {

@@ -1,13 +1,15 @@
 # Sourcier on the command line
 
 Build with `cargo build --features cli`. The binary is `target/debug/sourcier`.
-The feature includes `net`. Only `fetch` uses the network. Building the
+The feature includes `net`. Only `fetch`, and `find` when given `--from`, use
+the network. Building the
 library with its default features builds neither the program nor the real
 transport.
 
 ```sh
 sourcier extract FILE --url URL --time SECONDS [--kind html|text]
 sourcier fetch URL [--time SECONDS]
+sourcier find QUERY --store DIR [--from URL] [--time SECONDS]
 ```
 
 `extract` reads a file and carries its nonempty source URL verbatim. It
@@ -148,12 +150,80 @@ by default because an intermediary can change the page in transit. Allowing
 HTTP still forbids HTTPS downgrades. No option bypasses address checks,
 robots rules, certificate checks or fixed transport caps.
 
+## Finding passages
+
+`find` asks a store of passages a query of words and prints the best
+passages with the page each was read on. The store is a directory, named
+with `--store`: it is created if nothing is there, and is never chosen or
+emptied for you.
+
+```sh
+sourcier find "founded 1432" --store ./records --from https://example.org/ --pages 20
+sourcier find "founded 1432" --store ./records
+```
+
+With `--from`, pages are read first, from that URL: the pages of its host
+only, the starting page then its links in page order, then theirs, whatever
+the query. Each page read is kept whole under its final URL, in place of
+what an earlier run kept there. A page whose site says `search=no` is not
+kept, and is taken out if it was. The pages of a run are committed
+together, before the query is asked: all of them or none. Without `--from`
+nothing uses the network.
+
+The query is then asked of everything the store holds, earlier runs
+included. Words are runs of letters and digits; case and accents do not
+count; words between double quotes must follow each other. The rules and
+the score are in [the spec](SPEC.md), stage 4c.
+
+```jsonl
+{"schema":"sourcier-find-v1","type":"search","query":"founded 1432","match":"any","pages":3,"passages":5,"hits":2}
+{"schema":"sourcier-find-v1","type":"hit","rank":1,"score":1694571732,"url":"https://a.test/varnelle","title":"Varnelle","retrieved_at":7,"page_sha256":"32aea0ab7ace7b649b958fca6501cf370c2d430fc66aa988359d3acc5d7b58bd","start":0,"end":42,"preformatted":false,"text":"Varnelle was founded in 1432 on the river."}
+```
+
+One `search` line, then one `hit` line per passage, best first. Every key
+shown is required, in that order, and strings are written as in
+`sourcier-v2`. `pages` and `passages` count what the store holds; `hits`
+counts the lines that follow, and none is not a failure. `score` is a
+whole number of billionths: higher is better, and equal scores keep the
+order in which the passages were read. `start` and `end` are byte offsets
+in the page's extracted text, as in `sourcier-v2`.
+
+During a reading, standard error gets one sentence per page that could not
+be read, without its URL, then one that sums the run:
+
+```text
+sourcier: a page was not read: the request returned HTTP status 404.
+sourcier: read 2 pages in 3 attempts (1 failed, 0 repeated); no link left to follow.
+```
+
+A page that fails does not fail the command. The command fails when no
+page at all could be read, with that page's code; nothing is committed
+then, and what the store held stands.
+
+| Option | Default | Meaning |
+| --- | ---: | --- |
+| `--store` | required | The directory of the store |
+| `--from` | none | Where the reading starts. Without it nothing is read. |
+| `--pages` | 20 | Page attempts in one reading, failures included |
+| `--budget-seconds` | 120 | The whole reading, waits included |
+| `--hits` | 10 | Passages returned, from 1 to 100 |
+| `--match` | `any` | `any`: a passage holds at least one word or phrase of the query. `all`: every one. |
+
+The limits of `fetch` apply to the reading. `--passage-bytes` and
+`--url-bytes` are also the store's: a store that holds a longer passage or
+URL than the limit given is refused (exit 3). Requests to one host are a
+second apart at least, more if its robots file asks.
+
+Exit codes are those below. A query with no word or an unclosed quote is 2.
+A store that was never committed to, that another writer holds, or whose
+file cannot be read is 1.
+
 ## Exit status
 
 | Code | Meaning |
 | ---: | --- |
 | 0 | Success |
-| 1 | File, clock or output failure |
+| 1 | File, clock, output or store failure |
 | 2 | Incorrect command, argument, input URL syntax or limit |
 | 3 | The page was not accepted. This includes policy refusals, size limits, unacceptable status, media type, headers or encoding, and invalid page bytes. |
 | 4 | Network failure, including empty resolution, DNS, connection, TLS, timeout or malformed HTTP framing |

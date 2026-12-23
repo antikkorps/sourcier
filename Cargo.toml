@@ -20,7 +20,7 @@ name = "passages"
 test = true
 
 [features]
-cli = ["net"]
+cli = ["net", "dep:indexall"]
 net = ["dep:ureq", "dep:rustls", "dep:webpki-roots"]
 [dependencies.ureq]
 version = "=3.6.0"
@@ -34,6 +34,11 @@ features = ["std", "tls12", "aws_lc_rs"]
 
 [dependencies.webpki-roots]
 version = "1"
+optional = true
+
+# For the program only: the library does not depend on it.
+[dependencies.indexall]
+path = "indexall"
 optional = true
 
 [[example]]
