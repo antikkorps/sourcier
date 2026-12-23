@@ -9,11 +9,12 @@ impl Transport for &mut Fake {
     }
     fn get(&mut self, r: Request) -> Result<Response, NetError> {
         let (status, key, value) = match r.path.as_str() {
-            "/robots.txt" => (404, "X", ""),
+            "/robots.txt" => (200, "X", ""),
             "/a" => (302, "Location", "/b"),
             "/b" => (200, "Content-Type", "text/plain; charset=latin1"),
             _ => panic!(),
         };
+        let robots = r.path == "/robots.txt";
         self.0.push(r);
         if let Some(e) = self.1 {
             return Err(e);
@@ -21,7 +22,11 @@ impl Transport for &mut Fake {
         Ok(Response {
             status,
             headers: vec![(key.into(), value.as_bytes().to_vec())],
-            body: vec![233],
+            body: if robots {
+                b"Content-Signal: search=no".to_vec()
+            } else {
+                vec![233]
+            },
             cut: false,
         })
     }
@@ -86,7 +91,7 @@ fn fetch(args: &[&str], t: &mut Fake) -> Result<String, u8> {
     let a = super::args::parse(args.iter().map(Into::into)).unwrap();
     let (doc, chain) = super::document(a, |_| t).map_err(|e| e.0)?;
     let mut out = vec![];
-    super::output::emit(&mut out, &doc, &chain).unwrap();
+    super::output::emit(&mut out, &mut vec![], &doc, &chain).unwrap();
     Ok(String::from_utf8(out).unwrap())
 }
 
@@ -180,7 +185,7 @@ fn clock_and_write_failure() {
     let (d, chain) = super::document(args, |_| &mut f).unwrap();
     assert!((start..=super::timestamp().unwrap()).contains(&d.retrieved_at));
     let mut short = [0; 27];
-    assert!(super::output::emit(&mut short.as_mut_slice(), &d, &chain).is_err());
+    assert!(super::output::emit(&mut short.as_mut_slice(), &mut vec![], &d, &chain).is_err());
 }
 
 #[test]
@@ -206,7 +211,7 @@ fn sources() {
         .unwrap();
         d.encoding.source = source;
         let mut out = vec![];
-        super::output::emit(&mut out, &d, &["u".into()]).unwrap();
+        super::output::emit(&mut out, &mut vec![], &d, &["u".into()]).unwrap();
         assert!(
             String::from_utf8(out)
                 .unwrap()
@@ -230,4 +235,25 @@ fn robots_tls_message() {
         failure.1,
         "the TLS handshake failed while fetching robots.txt"
     );
+}
+
+#[test]
+fn indexing_notice() {
+    let mut t = Fake::default();
+    let args = super::args::parse(
+        ["fetch", "https://example.org/a"]
+            .into_iter()
+            .map(Into::into),
+    )
+    .unwrap();
+    let (doc, chain) = super::document(args, |_| &mut t).unwrap();
+    assert!(doc.no_index);
+    let mut out = vec![];
+    let mut err = vec![];
+    super::output::emit(&mut out, &mut err, &doc, &chain).unwrap();
+    assert_eq!(
+        err,
+        b"sourcier: Content-Signal: search=no. Do not index this page.\n"
+    );
+    assert!(!String::from_utf8(out).unwrap().contains("no_index"));
 }

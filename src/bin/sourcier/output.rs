@@ -76,7 +76,18 @@ fn metadata(out: &mut impl Write, d: &Document) -> io::Result<()> {
     )
 }
 
-pub fn emit(out: &mut impl Write, d: &Document, chain: &[String]) -> io::Result<()> {
+pub fn emit(
+    out: &mut impl Write,
+    err: &mut impl Write,
+    d: &Document,
+    chain: &[String],
+) -> io::Result<()> {
+    if d.no_index {
+        writeln!(
+            err,
+            "sourcier: Content-Signal: search=no. Do not index this page."
+        )?;
+    }
     header(out, d, chain)?;
     let mut end = 0;
     for p in &d.passages {

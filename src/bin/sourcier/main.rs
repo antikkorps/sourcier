@@ -122,14 +122,7 @@ fn remote(
         None => timestamp()?,
     };
     let p = sourcier::fetch(url, time, &limits, t)?;
-    let d = extract_with_kind(
-        &p.bytes,
-        &p.url,
-        time,
-        limits.extract,
-        p.kind,
-        p.charset.as_deref(),
-    )?;
+    let d = p.extract(limits.extract)?;
     Ok((d, p.chain))
 }
 
@@ -137,7 +130,7 @@ fn run() -> Result<(), Failure> {
     let args = args::parse(std::env::args_os().skip(1)).map_err(|msg| Failure(2, msg))?;
     let (doc, chain) = document(args, NetTransport::new)?;
     let mut out = io::BufWriter::new(io::stdout().lock());
-    output::emit(&mut out, &doc, &chain).map_err(|e| {
+    output::emit(&mut out, &mut io::stderr().lock(), &doc, &chain).map_err(|e| {
         if e.kind() == io::ErrorKind::BrokenPipe {
             Failure(1, String::new())
         } else {
