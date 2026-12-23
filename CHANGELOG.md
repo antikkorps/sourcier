@@ -4,6 +4,11 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- A second package, `indexall`, with no dependency: what a word is, how a
+  query is read, and the score of a passage, as whole numbers so that every
+  machine gives the same. It ranks passages given to it; it keeps nothing on
+  disk yet. See stage 4c of [the spec](docs/SPEC.md).
+
 - Merge adjacent HTML text fragments so long runs of line endings take less time and memory.
 
 - CLI errors now identify the site's robots.txt as the source of AI refusals.
