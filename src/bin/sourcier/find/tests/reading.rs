@@ -12,7 +12,7 @@ fn pages_are_read_then_the_query_is_asked() {
     );
     assert_eq!(
         ran.err,
-        "sourcier: read 3 pages in 3 attempts (0 failed, 0 repeated); no link left to follow.\n"
+        "sourcier: read 3 pages in 3 attempts (0 failed, 0 repeated, 0 without text); no link left to follow.\n"
     );
     // Scores recomputed apart from the code: five passages of 5, 1, 1, 8 and
     // 7 words; `founded` is in two, `1432` in one.
@@ -62,7 +62,7 @@ fn a_page_that_fails_does_not_stop_the_others() {
     assert_eq!(
         ran.err,
         "sourcier: a page was not read: the request returned HTTP status 404.\n\
-         sourcier: read 2 pages in 3 attempts (1 failed, 0 repeated); no link left to follow.\n"
+         sourcier: read 2 pages in 3 attempts (1 failed, 0 repeated, 0 without text); no link left to follow.\n"
     );
     assert!(
         ran.out.contains(r#""pages":2,"passages":4,"hits":1}"#),
@@ -134,7 +134,7 @@ fn the_page_limit_stops_the_reading() {
     let ran = find(&format!("{READ}|--pages|2"), &dir, Some(&mut s));
     assert_eq!(
         ran.err,
-        "sourcier: read 2 pages in 2 attempts (0 failed, 0 repeated); the page limit was reached.\n"
+        "sourcier: read 2 pages in 2 attempts (0 failed, 0 repeated, 0 without text); the page limit was reached.\n"
     );
     assert_eq!(s.asked, ["/robots.txt", "/", "/varnelle"]);
     assert!(ran.out.contains(r#""pages":2,"#));

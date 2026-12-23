@@ -4,6 +4,10 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- `fetch` and `extract` report pages with no passage (no text, or spaces
+  only) on standard error. `find` reports them during reading and counts
+  them in its summary.
+
 - A third command, `sourcier find QUERY --store DIR [--from URL]`: reads
 pages from a starting URL into a store, then returns the best passages for
 the query with the page each was read on, as JSON Lines in a new schema,

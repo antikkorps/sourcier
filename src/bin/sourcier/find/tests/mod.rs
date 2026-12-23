@@ -1,5 +1,6 @@
 use super::args::{Command, command};
 mod chains;
+mod no_text;
 mod reading;
 mod stale;
 mod store;

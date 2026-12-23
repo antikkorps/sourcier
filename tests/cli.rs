@@ -42,15 +42,23 @@ fn reconstruct_every_page() {
         let mut cmd = extract(path.to_str().unwrap(), "u");
         cmd.args(["--passage-bytes", "4"]);
         match sourcier::extract(&fs::read(&path).unwrap(), "u", 0, limits) {
-            Ok(doc) => assert_eq!(rebuild(cmd), doc.extracted_text, "{path:?}"),
+            Ok(doc) => {
+                let notice = if doc.passages.is_empty() {
+                    no_text::NOTICE
+                } else {
+                    ""
+                };
+                assert_eq!(rebuild(cmd, notice), doc.extracted_text, "{path:?}");
+            }
             Err(_) => failure(cmd.output().unwrap(), 3),
         }
     }
 }
 
-fn rebuild(mut cmd: Command) -> String {
+fn rebuild(mut cmd: Command, notice: &str) -> String {
     let out = cmd.output().unwrap();
-    assert!(out.status.success() && out.stderr.is_empty());
+    assert!(out.status.success());
+    assert_eq!(out.stderr, notice.as_bytes());
     let json = std::str::from_utf8(&out.stdout).unwrap();
     let mut lines = json.lines().map(|line| {
         let record: serde_json::Value = serde_json::from_str(line).unwrap();
@@ -119,7 +127,7 @@ fn literal_text_and_escaping() {
     let url = "a\"\\\u{1}\u{8}\u{c}\n\r\t\u{2028}\u{2029}😀";
     let mut cmd = extract(FILE, url);
     cmd.args(["--kind", "text"]);
-    assert_eq!(rebuild(cmd), fs::read_to_string(FILE).unwrap());
+    assert_eq!(rebuild(cmd, ""), fs::read_to_string(FILE).unwrap());
     let out = String::from_utf8(extract(FILE, url).output().unwrap().stdout).unwrap();
     assert!(out.contains(r#"a\"\\\u0001\b\f\n\r\t\u2028\u2029😀"#));
 }
@@ -138,11 +146,13 @@ fn unicode_and_controls_in_passages() {
     let path = "tests/cli/controls.txt";
     let mut cmd = extract(path, "u");
     cmd.args(["--kind", "text"]);
-    assert_eq!(rebuild(cmd), fs::read_to_string(path).unwrap());
+    assert_eq!(rebuild(cmd, ""), fs::read_to_string(path).unwrap());
 }
 
 #[path = "cli/find.rs"]
 mod find;
+#[path = "cli/no_text.rs"]
+mod no_text;
 #[path = "cli/usage.rs"]
 mod usage;
 
@@ -169,7 +179,10 @@ fn link_lines() {
         );
     }
     assert_eq!(
-        rebuild(extract("tests/pages/link.html", "https://example.org/a")),
+        rebuild(
+            extract("tests/pages/link.html", "https://example.org/a"),
+            ""
+        ),
         "Café\nB"
     );
 }

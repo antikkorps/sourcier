@@ -1,36 +1,9 @@
 use sourcier::*;
 use std::net::IpAddr;
-#[derive(Default)]
-struct Fake(Vec<Request>, Option<NetError>);
-impl Transport for &mut Fake {
-    type Error = NetError;
-    fn resolve(&mut self, _: &str) -> Result<Vec<IpAddr>, NetError> {
-        Ok(vec!["8.8.8.8".parse().unwrap()])
-    }
-    fn get(&mut self, r: Request) -> Result<Response, NetError> {
-        let (status, key, value) = match r.path.as_str() {
-            "/robots.txt" => (200, "X", ""),
-            "/a" => (302, "Location", "/b"),
-            "/b" => (200, "Content-Type", "text/plain; charset=latin1"),
-            _ => panic!(),
-        };
-        let robots = r.path == "/robots.txt";
-        self.0.push(r);
-        if let Some(e) = self.1 {
-            return Err(e);
-        }
-        Ok(Response {
-            status,
-            headers: vec![(key.into(), value.as_bytes().to_vec())],
-            body: if robots {
-                b"Content-Signal: search=no".to_vec()
-            } else {
-                vec![233]
-            },
-            cut: false,
-        })
-    }
-}
+mod no_text;
+mod options;
+mod transport;
+use transport::Fake;
 
 #[test]
 fn redirect() {
@@ -79,7 +52,7 @@ fn nested_errors() {
         (NetError::BudgetExpired, 4),
         (NetError::InvalidRequest, 3),
     ] {
-        let mut f = Fake(vec![], Some(err));
+        let mut f = Fake(vec![], Some(err), None);
         assert_eq!(
             fetch(&["fetch", "https://example.org/a"], &mut f),
             Err(code)
@@ -93,83 +66,6 @@ fn fetch(args: &[&str], t: &mut Fake) -> Result<String, u8> {
     let mut out = vec![];
     super::output::emit(&mut out, &mut vec![], &doc, &chain).unwrap();
     Ok(String::from_utf8(out).unwrap())
-}
-
-fn check_limits(input: &str, expected: [usize; 10], allowed: &[(&str, u16)]) {
-    let super::Args::Fetch {
-        limits: l,
-        timeout,
-        time,
-        ..
-    } = super::args::parse(input.split_whitespace().map(Into::into)).unwrap()
-    else {
-        panic!()
-    };
-    let e = l.extract;
-    assert_eq!(
-        [
-            e.page,
-            e.url,
-            e.passage,
-            e.depth,
-            e.tag,
-            l.redirects,
-            l.robots,
-            l.addresses,
-            l.headers,
-            timeout.as_secs() as usize
-        ],
-        expected
-    );
-    assert_eq!(
-        l.allowed
-            .iter()
-            .map(|(s, p)| (s.as_str(), *p))
-            .collect::<Vec<_>>(),
-        allowed
-    );
-    assert_eq!(time, None);
-}
-
-#[test]
-fn options() {
-    check_limits(
-        "fetch u",
-        [4194304, 8192, 240, 128, 16384, 5, 512000, 64, 65536, 15],
-        &[("https", 443)],
-    );
-    check_limits(
-        "fetch --page-bytes 1 --url-bytes 2 --passage-bytes 4 --depth 5 --tag-bytes 6 \
- --redirects 0 --robots-bytes 512001 --addresses 7 --header-bytes 8 --timeout-seconds 9 \
- --allowed https:443,http:8080 -- u",
-        [1, 2, 4, 5, 6, 0, 512001, 7, 8, 9],
-        &[("https", 443), ("http", 8080)],
-    );
-}
-
-#[test]
-fn invalid_options() {
-    for input in [
-        "fetch u --allowed http:65536",
-        "fetch u --allowed ftp:80",
-        "fetch u --time 9223372036854775808",
-        "fetch u --addresses 0",
-        "fetch u --passage-bytes 3",
-        "fetch u --depth 9999999999999999999999",
-        "fetch u --timeout-seconds 0",
-        "extract f --time 0",
-        "extract f --url u",
-        "extract f --url u --time 0 --redirects 1",
-        "fetch u --bogus 2",
-        "fetch u another",
-        "fetch u --allowed http:80,",
-        "fetch u --time --depth 1",
-    ] {
-        assert!(
-            super::args::parse(input.split_whitespace().map(Into::into)).is_err(),
-            "{input}"
-        );
-    }
 }
 
 #[test]
@@ -222,7 +118,7 @@ fn sources() {
 
 #[test]
 fn robots_tls_message() {
-    let mut f = Fake(vec![], Some(NetError::Tls));
+    let mut f = Fake(vec![], Some(NetError::Tls), None);
     let a = super::args::parse(
         ["fetch", "https://example.org/a"]
             .map(Into::into)

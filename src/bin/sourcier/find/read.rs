@@ -67,7 +67,7 @@ fn settle(
     }
 }
 
-fn summary(err: &mut impl Write, r: &Report) {
+fn summary(err: &mut impl Write, r: &Report, without_text: usize) {
     let end = match r.end {
         End::Exhausted => "no link left to follow",
         End::Pages => "the page limit was reached",
@@ -76,7 +76,7 @@ fn summary(err: &mut impl Write, r: &Report) {
     };
     let _ = writeln!(
         err,
-        "sourcier: read {} pages in {} attempts ({} failed, {} repeated); {end}.",
+        "sourcier: read {} pages in {} attempts ({} failed, {} repeated, {without_text} without text); {end}.",
         r.documents, r.attempts, r.failures, r.duplicates
     );
 }
@@ -115,6 +115,7 @@ pub fn pages<T: ExploreTransport<Error = NetError>>(
     let options = ExploreOptions::new(f.limits.clone(), f.pages, f.budget);
     let mut x = Explorer::new(&[from], time, options, t)?;
     let (mut first, mut known) = (None, BTreeSet::new());
+    let mut without_text = 0;
     // Oldest first, whatever the query: which link is worth following for a
     // question is not decided here.
     loop {
@@ -124,7 +125,13 @@ pub fn pages<T: ExploreTransport<Error = NetError>>(
         };
         settle(&mut writer, &mut known, x.hops(), &event);
         match event {
-            Event::Page(doc) => hand_over(&mut writer, &doc)?,
+            Event::Page(doc) => {
+                if doc.passages.is_empty() {
+                    without_text += 1;
+                    let _ = writeln!(err, "sourcier: a page holds no text.");
+                }
+                hand_over(&mut writer, &doc)?;
+            }
             Event::Duplicate { .. } => {}
             Event::Failure(e) => {
                 let failure = Failure::from(e);
@@ -138,6 +145,6 @@ pub fn pages<T: ExploreTransport<Error = NetError>>(
         return Err(nothing(first, &report, from));
     }
     writer.commit().map_err(store)?;
-    summary(err, &report);
+    summary(err, &report, without_text);
     Ok(())
 }

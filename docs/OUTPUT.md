@@ -44,6 +44,15 @@ Standard output includes a final LF.
 {"schema":"sourcier-v2","type":"link","url":"https://example.org/b","start":0,"end":7,"text":"Café\nB","nofollow":true}
 ```
 
+When a page gives no passage (no text, or spaces only), `fetch` and
+`extract` write this sentence to standard error before writing the document.
+It follows the `search=no` sentence when both apply. Standard output and
+the success exit code are unchanged.
+
+```text
+sourcier: the page holds no text. Its content may be put in by a script, which this tool does not run.
+```
+
 ## Changes from sourcier-v1
 
 Every line now carries `sourcier-v2`, even for pages without links. The
@@ -202,12 +211,19 @@ order in which the passages were read. `start` and `end` are byte offsets
 in the page's extracted text, as in `sourcier-v2`.
 
 During a reading, standard error gets one sentence per page that could not
-be read, without its URL, then one that sums the run:
+be read or that gave no passage (no text, or spaces only), without its URL.
+The summary shows the count of pages with no passage as `without text`,
+even when it is zero:
 
 ```text
 sourcier: a page was not read: the request returned HTTP status 404.
-sourcier: read 2 pages in 3 attempts (1 failed, 0 repeated); no link left to follow.
+sourcier: a page holds no text.
+sourcier: read 2 pages in 3 attempts (1 failed, 0 repeated, 1 without text); no link left to follow.
 ```
+
+Pages with no passage count as read. A previously stored page that now
+gives no passage leaves the store. A reading with only one page and no
+passage still commits and succeeds.
 
 A page that fails does not fail the command. The command fails when no
 page at all could be read, with that page's code; nothing is committed
@@ -249,5 +265,6 @@ oversized response headers count as 3 even when detected by the transport.
 All page processing finishes before output starts. Earlier failures leave
 stdout empty. A write failure can leave a prefix already delivered.
 Usage errors name the offending option and give the permitted range for
-invalid numeric values. Errors print one sentence on stderr except for a closed pipe, which exits
-silently with code 1.
+invalid numeric values. Errors print one sentence on stderr except for a closed output pipe,
+which exits with code 1 without adding an error sentence. Notices written
+before output can still appear.

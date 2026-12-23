@@ -76,18 +76,29 @@ fn metadata(out: &mut impl Write, d: &Document) -> io::Result<()> {
     )
 }
 
-pub fn emit(
-    out: &mut impl Write,
-    err: &mut impl Write,
-    d: &Document,
-    chain: &[String],
-) -> io::Result<()> {
+fn notices(err: &mut impl Write, d: &Document) -> io::Result<()> {
     if d.no_index {
         writeln!(
             err,
             "sourcier: Content-Signal: search=no. Do not index this page."
         )?;
     }
+    if d.passages.is_empty() {
+        writeln!(
+            err,
+            "sourcier: the page holds no text. Its content may be put in by a script, which this tool does not run."
+        )?;
+    }
+    Ok(())
+}
+
+pub fn emit(
+    out: &mut impl Write,
+    err: &mut impl Write,
+    d: &Document,
+    chain: &[String],
+) -> io::Result<()> {
+    notices(err, d)?;
     header(out, d, chain)?;
     let mut end = 0;
     for p in &d.passages {

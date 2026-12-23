@@ -79,7 +79,11 @@ fn an_address_that_leads_to_a_page_already_read_does_not_take_it_out() {
         s.pages.insert("/alias", "->/varnelle".into());
     });
     // The second way in is refused as already tried: nothing to drop for it.
-    assert!(ran.err.contains("(1 failed, 0 repeated)"), "{}", ran.err);
+    assert!(
+        ran.err.contains("(1 failed, 0 repeated, 0 without text)"),
+        "{}",
+        ran.err
+    );
     assert_eq!(
         urls(&ran),
         ["https://a.test/brask", "https://a.test/varnelle"]
@@ -107,7 +111,11 @@ fn a_page_that_only_failed_stays() {
         let (_, ran) = reread(|s| {
             s.pages.insert("/varnelle", failed.into());
         });
-        assert!(ran.err.contains("(1 failed, 0 repeated)"), "{}", ran.err);
+        assert!(
+            ran.err.contains("(1 failed, 0 repeated, 0 without text)"),
+            "{}",
+            ran.err
+        );
         assert!(
             ran.out.contains(r#""pages":3,"passages":5,"hits":2}"#),
             "{failed} {}",
@@ -123,7 +131,11 @@ fn a_page_that_moved_onto_a_copy_goes_out_under_both_addresses() {
         s.pages.insert("/brask", "->/hall".into());
         s.pages.insert("/hall", VARNELLE.into());
     });
-    assert!(ran.err.contains("(0 failed, 1 repeated)"), "{}", ran.err);
+    assert!(
+        ran.err.contains("(0 failed, 1 repeated, 0 without text)"),
+        "{}",
+        ran.err
+    );
     assert_eq!(urls(&ran), ["https://a.test/varnelle"]);
 }
 
