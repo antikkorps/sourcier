@@ -89,3 +89,30 @@ fn delay_never_weakens_path_rules() {
     assert_eq!(s.log.len(), 1);
     assert_eq!(s.run(opts()).documents, 0);
 }
+
+#[test]
+fn host_keeps_longer_delay_across_origins() {
+    let mut s = site();
+    s.add(ROB, 200, "User-agent: *\nCrawl-delay: 5");
+    s.add(
+        "a.test:8443/robots.txt",
+        200,
+        "User-agent: *\nCrawl-delay: 2",
+    );
+    s.add("a.test:8443/", 200, "second origin");
+    let mut o = opts();
+    o.depth = 0;
+    o.fetch.allowed.push(("https".into(), 8443));
+
+    let report = explore(&[A, "https://a.test:8443/"], 0, o, &mut s, |_| {}).unwrap();
+    assert_eq!(report.documents, 2);
+    assert_eq!(
+        s.log,
+        [
+            (ROB.into(), 0),
+            ("a.test/".into(), 5_000),
+            ("a.test:8443/robots.txt".into(), 10_000),
+            ("a.test:8443/".into(), 15_000),
+        ]
+    );
+}

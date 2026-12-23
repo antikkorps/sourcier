@@ -73,7 +73,10 @@ impl Transport for Site {
         if r.path == "/robots.txt" {
             self.ports.push(r.address.port());
         }
-        let key = r.host + &r.path;
+        let key = match r.address.port() {
+            443 => r.host + &r.path,
+            port => format!("{}:{port}{}", r.host, r.path),
+        };
         self.log.push((key.clone(), self.now.as_millis()));
         self.now += self.latency;
         Ok(self.routes.get(&key).cloned().unwrap_or(Response {

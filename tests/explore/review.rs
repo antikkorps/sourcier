@@ -21,6 +21,8 @@ fn five_pages() {
 #[test]
 fn ports() {
     let mut s = site();
+    s.add("a.test:8443/", 200, "other origin");
+    s.add("a.test:8443/one", 200, "other page");
     let mut o = opts();
     o.depth = 0;
     o.fetch.allowed.push(("https".into(), 8443));
