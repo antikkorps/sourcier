@@ -5,6 +5,7 @@ use crate::Failure;
 use indexall::{Page, Passage, Settings, Writer};
 use sourcier::{
     Document, End, Event, ExploreOptions, ExploreTransport, Explorer, NetError, Refusal, Report,
+    Restriction,
 };
 use std::io::Write;
 
@@ -34,10 +35,23 @@ fn hand_over(writer: &mut Writer, doc: &Document) -> Result<(), Failure> {
     writer.replace(page(doc)).map_err(store)
 }
 
-/// What a site no longer serves at an address leaves the store with it:
-/// the page moved, or is now the copy of another. `now` is where it is read.
-fn leave(writer: &mut Writer, address: &str, now: &str) {
-    if address != now {
+/// What a site no longer serves at an address leaves the store with it.
+/// `hops` are the addresses the step went through, the last one included;
+/// only the one where a page is read now stays.
+fn settle(writer: &mut Writer, hops: &[String], event: &Event<NetError>) {
+    use Refusal::{Exploration, Status};
+    let kept = match event {
+        Event::Page(doc) => Some(&doc.url),
+        // Its text is kept under the first address that gave it, which this
+        // step cannot have gone through: named so that it could never go out.
+        Event::Duplicate { first, .. } => Some(first),
+        Event::Failure(e) => match e.reason {
+            // Gone, or leading to a page this run already read.
+            Status(404 | 410) | Exploration(Restriction::Visited) => None,
+            _ => return,
+        },
+    };
+    for address in hops.iter().filter(|a| Some(*a) != kept) {
         writer.remove(address);
     }
 }
@@ -58,7 +72,10 @@ fn summary(err: &mut impl Write, r: &Report) {
 
 /// Why a reading that gave no page failed: its first page's reason if one
 /// was tried, the starting URL itself if none was.
-fn nothing(first: Option<Failure>, r: &Report) -> Failure {
+fn nothing(first: Option<Failure>, r: &Report, from: &str) -> Failure {
+    // The report counts a URL with credentials among the malformed ones.
+    let secret =
+        url::Url::parse(from).is_ok_and(|u| !u.username().is_empty() || u.password().is_some());
     match first {
         Some(failure) => failure,
         // Refused before any attempt: by the rules of fetching, or as no URL.
@@ -66,6 +83,9 @@ fn nothing(first: Option<Failure>, r: &Report) -> Failure {
             3,
             "--from uses a scheme or a port that is not allowed".into(),
         ),
+        None if r.attempts == 0 && secret => {
+            Failure(3, "--from contains a username or password".into())
+        }
         None if r.attempts == 0 => Failure(2, "--from is not a URL that may be read".into()),
         None => Failure(4, "the time budget ran out before a page was read".into()),
     }
@@ -87,33 +107,24 @@ pub fn pages<T: ExploreTransport<Error = NetError>>(
     // Oldest first, whatever the query: which link is worth following for a
     // question is not decided here.
     loop {
-        let oldest = x.pending().next().map(|c| (c.id, c.url.clone()));
-        let Some((id, asked)) = oldest else { break };
-        match x.step(id) {
-            Some(Event::Page(doc)) => {
-                leave(&mut writer, &asked, &doc.url);
-                hand_over(&mut writer, &doc)?
-            }
-            // Its text is kept under the first address that gave it.
-            Some(Event::Duplicate { url, first }) => {
-                leave(&mut writer, &url, &first);
-                leave(&mut writer, &asked, &first);
-            }
-            Some(Event::Failure(e)) => {
-                if matches!(e.reason, Refusal::Status(404 | 410)) {
-                    writer.remove(&asked);
-                    writer.remove(&e.url);
-                }
+        let oldest = x.pending().next().map(|c| c.id);
+        let Some(event) = oldest.and_then(|id| x.step(id)) else {
+            break;
+        };
+        settle(&mut writer, x.hops(), &event);
+        match event {
+            Event::Page(doc) => hand_over(&mut writer, &doc)?,
+            Event::Duplicate { .. } => {}
+            Event::Failure(e) => {
                 let failure = Failure::from(e);
                 let _ = writeln!(err, "sourcier: a page was not read: {}.", failure.1);
                 first.get_or_insert(failure);
             }
-            None => break,
         }
     }
     let report = x.finish();
     if report.documents == 0 {
-        return Err(nothing(first, &report));
+        return Err(nothing(first, &report, from));
     }
     writer.commit().map_err(store)?;
     summary(err, &report);

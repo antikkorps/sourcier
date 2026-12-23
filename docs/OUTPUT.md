@@ -167,10 +167,11 @@ only, the starting page then its links in page order, then theirs, whatever
 the query. Each page read is kept whole under its final URL, in place of
 what an earlier run kept there. A page whose site says `search=no` is not
 kept, and is taken out if it was. So is what a site no longer serves at an
-address tried in this run: a page that moved leaves its old address, a
-page that became the copy of another one read in this run is kept under
-the first address only, and a page answered by 404 or 410 goes out. A page
-that only failed (another status, the network) stays as it was. The pages
+address this run went through: a page that moved leaves its old address
+and every address the redirects passed by, a page that became the copy of
+another one read in this run is kept under the first address only, and a
+page answered by 404 or 410 goes out, with the addresses that led to it. A
+page that only failed (another status, the network) stays as it was. The pages
 of a run are committed together, before the query is asked: all of them or
 none. Without `--from` nothing uses the network.
 
@@ -179,9 +180,10 @@ leads to any more is not found out. When no page at all is read, nothing
 changes, the starting page's own removal included.
 
 The query is then asked of everything the store holds, earlier runs
-included. Words are runs of letters and digits; case does not count, nor
-do the accents of Latin letters from U+00C0 to U+017F (`é` is `e`; other
-scripts keep their marks); words between double quotes must follow each
+included. Words are runs of letters and digits, each letter put in lower
+case on its own (so `Σ` is `σ`, never the final `ς`); the accents of Latin
+letters from U+00C0 to U+017F do not count (`é` is `e`; other scripts keep
+their marks); words between double quotes must follow each
 other. The rules and
 the score are in [the spec](SPEC.md), stage 4c.
 
@@ -225,8 +227,8 @@ URL than the limit given is refused (exit 3). Requests to one host are a
 second apart at least, more if its robots file asks.
 
 Exit codes are those below. A query with no word or an unclosed quote is 2.
-A `--from` that is no URL is 2; one whose scheme or port is not allowed is
-3. A store that was never committed to, that was written under the other
+A `--from` that is no URL is 2; one whose scheme or port is not allowed, or
+that carries a username or a password, is 3. A store that was never committed to, that was written under the other
 accent rule, or whose file cannot be read is 1. So is, for a reading, a
 store another writer holds; asking alone takes no lock and answers from
 the last committed state, which is always whole.

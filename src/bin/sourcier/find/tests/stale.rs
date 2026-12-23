@@ -3,11 +3,11 @@
 use super::*;
 
 /// The store after a first reading of the site, then a second of `later`.
-fn reread(change: impl FnOnce(&mut Site)) -> (PathBuf, Ran) {
+pub fn reread(change: impl FnOnce(&mut Site)) -> (PathBuf, Ran) {
     reread_from(site(), change)
 }
 
-fn reread_from(mut first: Site, change: impl FnOnce(&mut Site)) -> (PathBuf, Ran) {
+pub fn reread_from(mut first: Site, change: impl FnOnce(&mut Site)) -> (PathBuf, Ran) {
     let dir = store();
     let mut later = Site {
         pages: first.pages.clone(),
@@ -24,7 +24,7 @@ fn reread_from(mut first: Site, change: impl FnOnce(&mut Site)) -> (PathBuf, Ran
 }
 
 /// The site with one page more, linked from its home after the others.
-fn with(path: &'static str, body: &str) -> Site {
+pub fn with(path: &'static str, body: &str) -> Site {
     let mut s = site();
     let home = format!("{HOME}<p><a href={path}>more</a></p>");
     s.pages.insert("/", home);
@@ -32,7 +32,7 @@ fn with(path: &'static str, body: &str) -> Site {
     s
 }
 
-fn urls(ran: &Ran) -> Vec<&str> {
+pub fn urls(ran: &Ran) -> Vec<&str> {
     let url = |line: &'static str| line.split(r#""url":""#).nth(1)?.split('"').next();
     let lines = ran
         .out

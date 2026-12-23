@@ -8,7 +8,8 @@ What a user or contributor would notice, newest first.
 pages from a starting URL into a store, then returns the best passages for
 the query with the page each was read on, as JSON Lines in a new schema,
 `sourcier-find-v1`. See [the output document](docs/OUTPUT.md#finding-passages).
-The message for an unknown command now names the three.
+The message for an unknown command now names the three. `Explorer::hops`
+lists the page addresses the last step went through.
 
 - A second package, `indexall`, with no dependency: what a word is, how a
   query is read, and the score of a passage, as whole numbers so that every

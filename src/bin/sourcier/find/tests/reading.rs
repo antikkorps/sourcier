@@ -108,7 +108,18 @@ fn no_page_read_fails_with_the_first_page_s_code_and_keeps_the_store() {
             3,
             "--from uses a scheme or a port that is not allowed",
         ),
+        (
+            "https://me@a.test/",
+            3,
+            "--from contains a username or password",
+        ),
+        (
+            "https://:secret@a.test/",
+            3,
+            "--from contains a username or password",
+        ),
         ("https://", 2, "--from is not a URL that may be read"),
+        ("a.test", 2, "--from is not a URL that may be read"),
     ] {
         let words = format!("find|founded|--from|{from}");
         let refused = find(&words, &dir, Some(&mut untouched));
