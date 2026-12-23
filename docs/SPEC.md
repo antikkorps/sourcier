@@ -829,8 +829,7 @@ and a time that grows with how common a word is.
 It is **a package of its own in this repository**, with no dependency: it
 is given passages and returns passages, ranked, and knows nothing of the
 network or of HTML, so that a caller can use it without the rest of
-Sourcier. Its name is to be settled in the plan (`indexal`, `indexator` and
-`in-dex` were put forward).
+Sourcier. Its name is `indexall`.
 
 What the plan of this stage starts from:
 
