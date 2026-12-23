@@ -15,11 +15,16 @@ holds what the protocol says the repository keeps.
 
 From the text of the pages read, without asking `find` a question. The pages
 that hold each quotation were then listed by asking `find` for the quotation
-itself (`--match all`), which says where a text is, not how a question ranks.
+itself (`--match all`), keeping the hits whose text holds the quotation as
+written: every quotation is therefore the text of one passage, and the ranks
+of those hits were not looked at.
 
 Sources and dates of reading: legislation.gov.uk, Data Protection Act 2018,
 2026-12-23T16:51Z (Open Government Licence v3.0); conseil-constitutionnel.fr,
-2026-12-23T18:34Z (source: Conseil constitutionnel); service-public.gouv.fr,
+2026-12-23T18:34Z (source: Conseil constitutionnel; texts quoted: Constitution
+du 4 octobre 1958, Déclaration des droits de l'homme et du citoyen de 1789,
+Préambule de la Constitution du 27 octobre 1946, Charte de l'environnement de
+2004, and the site's own pages about the institution); service-public.gouv.fr,
 2026-12-23T18:34Z (Licence Ouverte 2.0, Service Public / DILA). The
 quotations are short extracts; no page and no store is kept here.
 
@@ -36,9 +41,10 @@ python3 measure.py questions.jsonl --bin target/debug/sourcier \
 
 ## Calibration of the program, before the measure
 
-On three made-up cases outside the 45 questions: a sentence asked word for
-word comes at rank 1 with its page at rank 1; the same question with a text
-no page holds is a miss; a wrong page hash is reported as stale; the query
-`data protection officer` on the first store shows 7 repeated texts in the
-first ten, as seen by hand in issue 61, and a query on the second store
-shows none.
+On the three made-up cases of `calibration.jsonl`, outside the 45 questions:
+a sentence asked word for word comes at rank 1 with its page at rank 1, and
+is reported as stale because its page hash is wrong on purpose; the same
+question with a text no page holds is a miss; the query `data protection
+officer` on the first store shows 7 repeated texts in the first ten, in
+keeping with the contents page seen in four forms in issue 61, and the
+query on the second store shows none.

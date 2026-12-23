@@ -18,7 +18,7 @@ def ask(binary, store, question):
     """The hits for one question; any word of it may match."""
     run = subprocess.run(
         [binary, "find", question, "--store", store, "--match", "any", "--hits", str(DEPTH)],
-        capture_output=True, text=True, check=False,
+        capture_output=True, encoding="utf-8", check=False,  # find writes UTF-8 whatever the locale
     )
     if run.returncode != 0:
         raise SystemExit(f"find failed ({run.returncode}) on {question!r}: {run.stderr.strip()}")

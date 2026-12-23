@@ -39,13 +39,15 @@ No question was stale.
 Twenty-four questions do not have their passage in the first 3.
 
 **The words of the question are not in the passage** (16, all plain): the
-passage shares at most one word that is not a common word with the
-question. `deleted` against `erase`, `legal` against `lawful`, `leak`
-against `personal data breach`, `peine capitale` against `peine de mort`,
-`chef de l'État` against `Président de la République`, `fiches de paie`
-against `bulletins de salaire`. Two of them are word forms rather than
-other words (`risks` and `assess` against `risk` and `assessment`). The
-tool matches words as written, by design; these are counted, not corrected.
+words that carry the question are other words than the passage's. `deleted`
+against `erase`, `legal` against `lawful`, `leak` against `personal data
+breach`, `chef de l'État` against `Président de la République`, `mort`
+against `décès`, `arrangement` against `conciliateur de justice`. Two of
+them are word forms rather than other words (`risks` and `assess` against
+`risk` and `assessment`). What a question and its passage do share is then
+a word common on the site (`Conseil constitutionnel`, `data`) or a single
+word (`proche`, `photo`, `decision`). The tool matches words as written, by
+design; these are counted, not corrected.
 
 **A common word outweighs the rare one** (2, plain): `innocent` is in the
 passage, which comes at rank 10 behind passages holding `n'ai pas été`;
@@ -79,10 +81,17 @@ the others): a sentence present three times on the page takes ranks 1 to
   legislation.gov.uk. On service-public.gouv.fr the same sentence is
   several times *in one page* (one copy for each situation the notice
   covers), and a title comes twice.
-- A page of the right notice is almost always in the first ten (42 of 45),
-  even when its passage is not.
+- An expected page is almost always in the first ten (42 of 45), even when
+  its passage is not. On legislation.gov.uk this is lenient: the page of a
+  whole Part holds most sections and counts as an expected page.
 
 ## Limits
 
 Forty-five questions, written by the one who built the tool. One reading
 of each site. The causes are sorted by reading each miss, not by a rule.
+The four plain questions found in the first ten each share a distinctive
+word with their passage (`peine`, `innocent`, `nuit`, `garder`): a plain
+question is found when it happens to use a word of the text. Staleness is
+only seen on a page that comes back among the hundred hits; the measure
+here ran on the stores the questions were written from, where no page can
+have changed.
