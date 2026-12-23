@@ -4,6 +4,9 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- Respect robots.txt refusals for AI agents and content signals. Report
+  indexing restrictions through `no_index` and a CLI warning.
+
 - Explore linked pages through `explore` or `Explorer`, with bounded queues,
   request pacing and optional sitemaps. Single fetches still use `Transport`.
   See [the exploration guide](docs/EXPLORE.md).
