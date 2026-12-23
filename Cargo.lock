@@ -652,6 +652,7 @@ version = "0.0.0"
 dependencies = [
  "encoding_rs",
  "html5ever",
+ "indexall",
  "rustls",
  "serde_json",
  "sha2",
