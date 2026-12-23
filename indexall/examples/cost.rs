@@ -34,6 +34,48 @@ fn pages(size: usize) -> Vec<Page> {
         .collect()
 }
 
+/// Every passage holds the 32 words asked for: every clause is scored everywhere.
+fn dense(settings: &Settings) {
+    let words: String = (0..32).map(|j| format!("w{j} ")).collect();
+    for size in [50_000, 100_000] {
+        let dir = std::env::temp_dir().join(format!("indexall-cost-dense-{size}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut writer = Writer::open(&dir, settings).unwrap();
+        for i in 0..size {
+            let text = format!("{words}x{}", i % 7);
+            let passage = Passage {
+                start: 0,
+                end: text.len() as u64,
+                text,
+                preformatted: false,
+            };
+            let url = format!("https://example.invalid/{i}");
+            writer
+                .replace(Page {
+                    url,
+                    title: String::new(),
+                    retrieved_at: 0,
+                    page_sha256: "0".repeat(64),
+                    passages: vec![passage],
+                })
+                .unwrap();
+        }
+        writer.commit().unwrap();
+        let scan = Scan::open(&dir, settings.limits).unwrap();
+        let t = Instant::now();
+        let found = scan.search(&words, Match::Any, 3).unwrap();
+        let first: Vec<_> = found
+            .iter()
+            .map(|f| (f.page.url.rsplit('/').next().unwrap(), f.score))
+            .collect();
+        println!(
+            "{size} dense 32 words: {:.1} ms, first {first:?}",
+            t.elapsed().as_secs_f64() * 1e3
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
 fn main() {
     let limits = Limits {
         passages: 400_000,
@@ -44,6 +86,7 @@ fn main() {
         limits,
         ..Settings::default()
     };
+    dense(&settings);
     let common: String = (0..32).map(|j| format!("w{} ", j * 3)).collect();
     for size in [50_000, 100_000, 200_000] {
         let dir = std::env::temp_dir().join(format!("indexall-cost-{size}"));

@@ -272,7 +272,9 @@ fn a_clause_found_counts_for_one_billionth_at_least() {
             score: 1
         }
     );
+}
 
+#[test]
 fn words_and_phrases_of_one_query_are_each_counted_under_their_own_clause() {
     // A phrase written before the words, and words not in alphabetical order.
     let passages = ["sun x", "la la y", "zebra z", "apple w w w"];
