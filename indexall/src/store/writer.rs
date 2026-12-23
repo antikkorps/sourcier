@@ -1,3 +1,5 @@
+use super::check::valid;
+use super::file::{self, io};
 use super::{FILE, LOCK, Page, SCRATCH, format};
 use crate::{Error, Settings};
 use std::collections::HashMap;
@@ -5,28 +7,34 @@ use std::fs::{self, File, TryLockError};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-fn io(doing: &'static str) -> impl Fn(std::io::Error) -> Error {
-    move |e| Error::Io {
-        doing,
-        kind: e.kind(),
-    }
-}
-
 /// The one writer of a store. What it is given is kept in memory until
 /// `commit`; dropping it before leaves the store as it was.
 pub struct Writer {
+    /// Absolute, resolved once: the store a writer locked is the one it
+    /// writes to, wherever the process goes afterwards.
     dir: PathBuf,
     settings: Settings,
-    /// In reading order; a page replaced or removed leaves a hole until
-    /// the next commit, so that neither costs a pass over the others.
+    /// In reading order; a page replaced or removed leaves a hole, so that
+    /// neither costs a pass over the others. Holes are closed before they
+    /// outnumber the pages.
     pages: Vec<Option<Page>>,
     /// Where each live page is. Only looked up, never walked.
     at: HashMap<String, usize>,
-    /// The live passages, counted as pages come and go.
+    /// The live passages and the bytes their file would take, counted as
+    /// pages come and go: a limit is refused when a page is given.
     passages: usize,
+    bytes: usize,
     // Held, never read: the system frees the lock when the handle closes,
     // the process being killed included.
     _lock: File,
+}
+
+/// Where a commit stands, for the tests that stop it there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Step {
+    HalfWritten,
+    Flushed,
+    Renamed,
 }
 
 fn lock(dir: &Path) -> Result<File, Error> {
@@ -44,56 +52,12 @@ fn lock(dir: &Path) -> Result<File, Error> {
     }
 }
 
-fn valid(page: &Page, settings: &Settings) -> Result<(), Error> {
-    let limits = settings.limits;
-    if page.url.is_empty() {
-        return Err(Error::InvalidPage("its URL is empty"));
-    }
-    if page.url.len() > limits.url_bytes {
-        return Err(Error::UrlTooLong {
-            limit: limits.url_bytes,
-            bytes: page.url.len(),
-        });
-    }
-    if page.title.len() > limits.title_bytes {
-        return Err(Error::TitleTooLong {
-            limit: limits.title_bytes,
-            bytes: page.title.len(),
-        });
-    }
-    let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
-    if page.page_sha256.len() != 64 || !page.page_sha256.bytes().all(hex) {
-        return Err(Error::InvalidPage(
-            "its digest is not 64 lower-case hexadecimal digits",
-        ));
-    }
-    let mut after = 0;
-    for (i, p) in page.passages.iter().enumerate() {
-        if p.text.len() > limits.passage_bytes {
-            return Err(Error::PassageTooLong {
-                limit: limits.passage_bytes,
-                bytes: p.text.len(),
-                passage: i,
-            });
-        }
-        if p.text.is_empty()
-            || p.start < after
-            || p.end.checked_sub(p.start) != Some(p.text.len() as u64)
-        {
-            return Err(Error::InvalidPage(
-                "a passage is empty, out of order, or not as long as its offsets say",
-            ));
-        }
-        after = p.end;
-    }
-    Ok(())
-}
-
 impl Writer {
     /// Takes the store for writing, creating it if nothing is there.
     pub fn open(dir: &Path, settings: &Settings) -> Result<Self, Error> {
         fs::create_dir_all(dir).map_err(io("creating the store's directory"))?;
-        let _lock = lock(dir)?;
+        let dir = fs::canonicalize(dir).map_err(io("resolving the store's directory"))?;
+        let _lock = lock(&dir)?;
         // Left by a writer killed before its rename: never part of the store.
         match fs::remove_file(dir.join(SCRATCH)) {
             Err(e) if e.kind() != ErrorKind::NotFound => {
@@ -101,10 +65,9 @@ impl Writer {
             }
             _ => {}
         }
-        let pages = match fs::read(dir.join(FILE)) {
-            Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
-            Err(e) => return Err(io("reading the store")(e)),
-            Ok(bytes) => {
+        let pages = match file::read(&dir, &settings.limits)? {
+            None => Vec::new(),
+            Some(bytes) => {
                 let (pages, accents) = format::decode(&bytes, &settings.limits)?;
                 if accents != settings.accents {
                     return Err(Error::AccentsDiffer);
@@ -112,37 +75,59 @@ impl Writer {
                 pages
             }
         };
+        let (at, bytes) = (HashMap::new(), format::HEADER);
         let mut writer = Self {
-            dir: dir.into(),
+            dir,
             settings: *settings,
             pages: Vec::new(),
-            at: HashMap::new(),
+            at,
             passages: 0,
+            bytes,
             _lock,
         };
-        pages.into_iter().for_each(|page| writer.put(page));
+        for page in pages {
+            let size = format::size(&page).ok_or(Error::Overflow)?;
+            writer.put(page, size);
+        }
         Ok(writer)
     }
 
-    fn put(&mut self, page: Page) {
+    fn put(&mut self, page: Page, size: usize) {
         self.passages += page.passages.len();
+        self.bytes += size;
         self.at.insert(page.url.clone(), self.pages.len());
         self.pages.push(Some(page));
     }
 
     /// Puts a page last, in place of what was kept under the same URL. A
-    /// page with no passage is taken out.
+    /// page with no passage is taken out. Refused, with nothing changed,
+    /// when the store would pass a limit.
     pub fn replace(&mut self, page: Page) -> Result<(), Error> {
-        valid(&page, &self.settings)?;
+        let limits = self.settings.limits;
+        valid(&page, &limits)?;
+        let size = format::size(&page).ok_or(Error::Overflow)?;
         let old = self.at.get(&page.url).and_then(|&i| self.pages[i].as_ref());
-        let passages = self.passages - old.map_or(0, |p| p.passages.len()) + page.passages.len();
-        let limit = self.settings.limits.passages;
-        if passages > limit {
-            return Err(Error::TooManyPassages { limit, passages });
+        let (had, took) = old.map_or((0, 0), |p| (p.passages.len(), format::size(p).unwrap_or(0)));
+        let kept = if page.passages.is_empty() { 0 } else { size };
+        let passages = self.passages - had + page.passages.len();
+        let bytes = (self.bytes - took)
+            .checked_add(kept)
+            .ok_or(Error::Overflow)?;
+        if passages > limits.passages {
+            return Err(Error::TooManyPassages {
+                limit: limits.passages,
+                passages,
+            });
+        }
+        if bytes > limits.store_bytes {
+            return Err(Error::StoreTooLarge {
+                limit: limits.store_bytes,
+                bytes,
+            });
         }
         self.remove(&page.url);
         if !page.passages.is_empty() {
-            self.put(page);
+            self.put(page, size);
         }
         Ok(())
     }
@@ -151,6 +136,19 @@ impl Writer {
     pub fn remove(&mut self, url: &str) {
         if let Some(page) = self.at.remove(url).and_then(|i| self.pages[i].take()) {
             self.passages -= page.passages.len();
+            self.bytes -= format::size(&page).unwrap_or(0);
+        }
+        if self.pages.len() > 2 * self.at.len() + 16 {
+            self.close_holes();
+        }
+    }
+
+    /// Keeps the live pages only, in their order, and finds them again.
+    fn close_holes(&mut self) {
+        self.pages.retain(Option::is_some);
+        self.at.clear();
+        for (i, page) in self.pages.iter().flatten().enumerate() {
+            self.at.insert(page.url.clone(), i);
         }
     }
 
@@ -158,14 +156,33 @@ impl Writer {
     /// old file, flushed to the disk, then renamed over it. The rename is
     /// the commit; before it the old state stands, after it the new one.
     pub fn commit(&mut self) -> Result<(), Error> {
+        self.commit_until(&mut |_| {})
+    }
+
+    /// `commit`, saying where it stands at each step.
+    pub(crate) fn commit_until(&mut self, reached: &mut dyn FnMut(Step)) -> Result<(), Error> {
+        self.close_holes();
         let live: Vec<&Page> = self.pages.iter().flatten().collect();
-        let bytes = format::encode(&live, self.settings.accents, &self.settings.limits)?;
+        let bytes = format::encode(&live, self.settings.accents, self.bytes)?;
         let scratch = self.dir.join(SCRATCH);
         let mut file = File::create(&scratch).map_err(io("creating the scratch file"))?;
-        file.write_all(&bytes)
+        let (first, rest) = bytes.split_at(bytes.len() / 2);
+        file.write_all(first)
+            .map_err(io("writing the scratch file"))?;
+        reached(Step::HalfWritten);
+        file.write_all(rest)
             .map_err(io("writing the scratch file"))?;
         file.sync_all().map_err(io("flushing the scratch file"))?;
         drop(file);
-        fs::rename(&scratch, self.dir.join(FILE)).map_err(io("publishing the store"))
+        reached(Step::Flushed);
+        fs::rename(&scratch, self.dir.join(FILE)).map_err(io("publishing the store"))?;
+        reached(Step::Renamed);
+        Ok(())
+    }
+
+    /// The slots kept and the pages alive, for the test of their bound.
+    #[cfg(test)]
+    pub(crate) fn slots(&self) -> (usize, usize) {
+        (self.pages.len(), self.at.len())
     }
 }

@@ -426,7 +426,7 @@ fn a_reader_with_narrower_limits_refuses_what_is_over_them() {
 }
 
 #[test]
-fn a_commit_over_the_stores_size_is_refused_and_the_old_state_stands() {
+fn a_page_that_would_pass_the_stores_size_is_refused_when_given_and_nothing_changes() {
     let d = committed(&[page("a", &["one"])]);
     let size = std::fs::metadata(d.join("passages.bin")).unwrap().len() as usize;
     let limits = Limits {
@@ -441,11 +441,19 @@ fn a_commit_over_the_stores_size_is_refused_and_the_old_state_stands() {
         },
     )
     .unwrap();
-    w.replace(page("b", &["two"])).unwrap();
+    // Refused before anything is built or written: no file over the limit ever exists.
+    let over = w.replace(page("b", &["two"]));
     assert!(
-        matches!(w.commit(), Err(Error::StoreTooLarge { limit, bytes }) if limit == size && bytes > size)
+        matches!(over, Err(Error::StoreTooLarge { limit, bytes }) if limit == size && bytes > size)
     );
+    // The same page read again at the same size still fits, and is committed.
+    w.replace(page("a", &["uno"])).unwrap();
+    w.commit().unwrap();
     assert_eq!(urls(&open(&d)), ["a"]);
+    assert_eq!(
+        std::fs::metadata(d.join("passages.bin")).unwrap().len() as usize,
+        size
+    );
 }
 
 #[test]
@@ -537,4 +545,86 @@ fn a_store_answers_exactly_as_the_passages_ranked_one_by_one() {
             asked: 0
         })
     );
+}
+
+#[test]
+fn a_writer_too_refuses_a_file_over_its_size_limit() {
+    let d = committed(&[page("a", &["one"])]);
+    let size = std::fs::metadata(d.join("passages.bin")).unwrap().len() as usize;
+    let s = |store_bytes| Settings {
+        limits: Limits {
+            store_bytes,
+            ..Limits::default()
+        },
+        ..Settings::default()
+    };
+    assert_eq!(
+        Writer::open(&d, &s(size - 1)).err(),
+        Some(Error::StoreTooLarge {
+            limit: size - 1,
+            bytes: size
+        })
+    );
+    assert!(Writer::open(&d, &s(size)).is_ok());
+}
+
+#[test]
+fn a_file_well_formed_and_impossible_is_refused_by_the_reader_and_by_the_writer() {
+    let d = committed(&[page("a", &["one"]), page("b", &["two"])]);
+    let file = d.join("passages.bin");
+    let good = std::fs::read(&file).unwrap();
+    let at = |needle: &[u8]| {
+        good.windows(needle.len())
+            .position(|w| w == needle)
+            .unwrap()
+    };
+    let refused = |change: &dyn Fn(&mut Vec<u8>)| {
+        let mut bytes = good.clone();
+        change(&mut bytes);
+        std::fs::write(&file, bytes).unwrap();
+        let scan = matches!(
+            Scan::open(&d, Limits::default()).err(),
+            Some(Error::Corrupt(_))
+        );
+        let writer = matches!(
+            Writer::open(&d, &Settings::default()).err(),
+            Some(Error::Corrupt(_))
+        );
+        (scan, writer)
+    };
+    // The second page given the first one's URL: a removal would leave one behind.
+    let second_url = at(b"\x01\0\0\0b") + 4;
+    assert_eq!(refused(&|b| b[second_url] = b'a'), (true, true));
+    // A digest that is not hexadecimal.
+    let digest = at(b"0123456789abcdef");
+    assert_eq!(refused(&|b| b[digest] = b'g'), (true, true));
+    // A passage whose offsets do not span its text, and one flagged neither yes nor no.
+    let passage = at(b"\x03\0\0\0one") - 17;
+    assert_eq!(good[passage + 8..passage + 16], 3_u64.to_le_bytes());
+    assert_eq!(refused(&|b| b[passage + 8] = 2), (true, true));
+    assert_eq!(refused(&|b| b[passage + 16] = 2), (true, true));
+    assert_eq!(refused(&|_| ()), (false, false));
+    // A page kept with no passage at all.
+    let d = committed(&[page("a", &["one"])]);
+    let file = d.join("passages.bin");
+    let mut bytes = std::fs::read(&file).unwrap();
+    let count = bytes
+        .windows(7)
+        .position(|w| w == b"\x03\0\0\0one")
+        .unwrap()
+        - 17
+        - 4;
+    assert_eq!(bytes[count..count + 4], 1_u32.to_le_bytes());
+    bytes.truncate(count);
+    bytes.extend(0_u32.to_le_bytes());
+    bytes[24..32].copy_from_slice(&0_u64.to_le_bytes());
+    std::fs::write(&file, bytes).unwrap();
+    assert!(matches!(
+        Scan::open(&d, Limits::default()).err(),
+        Some(Error::Corrupt(_))
+    ));
+    assert!(matches!(
+        Writer::open(&d, &Settings::default()).err(),
+        Some(Error::Corrupt(_))
+    ));
 }

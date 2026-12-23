@@ -1,9 +1,7 @@
-use super::{FILE, Page, Passage, format};
+use super::{Page, Passage, file, format};
 use crate::rank::{check_hits, rank_words};
 use crate::{Accents, Error, Limits, Match, Query, Settings, words};
 use std::collections::HashMap;
-use std::fs;
-use std::io::ErrorKind;
 use std::path::Path;
 
 /// A passage found, with the page it is from and its score in billionths.
@@ -33,24 +31,7 @@ const NOWHERE: u32 = u32::MAX;
 impl Scan {
     /// Reads the store's committed state, by its own accent rule.
     pub fn open(dir: &Path, limits: Limits) -> Result<Self, Error> {
-        let io = |doing| {
-            move |e: std::io::Error| Error::Io {
-                doing,
-                kind: e.kind(),
-            }
-        };
-        let path = dir.join(FILE);
-        let bytes = match fs::metadata(&path) {
-            Err(e) if e.kind() == ErrorKind::NotFound => return Err(Error::NoStore),
-            Err(e) => return Err(io("looking at the store")(e)),
-            Ok(m) if m.len() > limits.store_bytes as u64 => {
-                return Err(Error::StoreTooLarge {
-                    limit: limits.store_bytes,
-                    bytes: m.len() as usize,
-                });
-            }
-            Ok(_) => fs::read(&path).map_err(io("reading the store"))?,
-        };
+        let bytes = file::read(dir, &limits)?.ok_or(Error::NoStore)?;
         let (pages, accents) = format::decode(&bytes, &limits)?;
         let (mut known, mut read) = (HashMap::new(), Vec::new());
         for passage in pages.iter().flat_map(|p| &p.passages) {

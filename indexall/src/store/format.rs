@@ -2,6 +2,7 @@
 //! reading order, nothing that depends on the machine or the moment: the
 //! same pages give the same file.
 
+use super::check::valid;
 use super::{Page, Passage};
 use crate::{Accents, Error, Limits};
 
@@ -9,38 +10,58 @@ const MAGIC: &[u8; 8] = b"indexall";
 const FORMAT: u32 = 1;
 const SHA_HEX: usize = 64;
 
-fn put(out: &mut Vec<u8>, text: &str) {
-    out.extend((text.len() as u32).to_le_bytes());
-    out.extend(text.as_bytes());
+/// A length as the file writes it: four bytes, or the store cannot hold it.
+fn short(len: usize) -> Result<[u8; 4], Error> {
+    u32::try_from(len)
+        .map(u32::to_le_bytes)
+        .map_err(|_| Error::Overflow)
 }
 
-/// The whole store as bytes, refused when over the limit.
-pub(crate) fn encode(pages: &[&Page], accents: Accents, limits: &Limits) -> Result<Vec<u8>, Error> {
-    let mut out = Vec::from(MAGIC);
+fn put(out: &mut Vec<u8>, text: &str) -> Result<(), Error> {
+    out.extend(short(text.len())?);
+    out.extend(text.as_bytes());
+    Ok(())
+}
+
+pub(crate) const HEADER: usize = 32;
+
+/// The bytes a page takes in the file, known before any is written.
+pub(crate) fn size(page: &Page) -> Option<usize> {
+    let fixed = 4 + 4 + 8 + SHA_HEX + 4;
+    let texts = page.url.len().checked_add(page.title.len())?;
+    let passage = |p: &Passage| p.text.len().checked_add(8 + 8 + 1 + 4);
+    page.passages
+        .iter()
+        .try_fold(fixed.checked_add(texts)?, |sum, p| {
+            sum.checked_add(passage(p)?)
+        })
+}
+
+/// The whole store as bytes. `bytes` is their number, already checked
+/// against the limit by the writer: nothing over it is ever built.
+pub(crate) fn encode(pages: &[&Page], accents: Accents, bytes: usize) -> Result<Vec<u8>, Error> {
+    let mut out = Vec::with_capacity(bytes);
+    out.extend(MAGIC);
     out.extend(FORMAT.to_le_bytes());
     let (a, b, c) = char::UNICODE_VERSION;
     out.extend([a, b, c, accents as u8]);
     out.extend((pages.len() as u64).to_le_bytes());
     out.extend((pages.iter().map(|p| p.passages.len() as u64).sum::<u64>()).to_le_bytes());
     for page in pages {
-        put(&mut out, &page.url);
-        put(&mut out, &page.title);
+        put(&mut out, &page.url)?;
+        put(&mut out, &page.title)?;
         out.extend(page.retrieved_at.to_le_bytes());
         out.extend(page.page_sha256.as_bytes());
-        out.extend((page.passages.len() as u32).to_le_bytes());
+        out.extend(short(page.passages.len())?);
         for p in &page.passages {
-            out.extend([p.start.to_le_bytes(), p.end.to_le_bytes()].concat());
+            out.extend(p.start.to_le_bytes());
+            out.extend(p.end.to_le_bytes());
             out.push(p.preformatted as u8);
-            put(&mut out, &p.text);
+            put(&mut out, &p.text)?;
         }
     }
-    match out.len() > limits.store_bytes {
-        true => Err(Error::StoreTooLarge {
-            limit: limits.store_bytes,
-            bytes: out.len(),
-        }),
-        false => Ok(out),
-    }
+    debug_assert_eq!(out.len(), bytes);
+    Ok(out)
 }
 
 /// A cursor over the file: every read says how many bytes it needs first.
@@ -158,7 +179,8 @@ fn page(r: &mut Reader, limits: &Limits, read: &mut usize) -> Result<Page, Error
     })
 }
 
-/// The pages of a file and its accent rule, or why it cannot be read.
+/// The pages of a file and its accent rule, or why it cannot be read. What
+/// the writer would refuse from a caller is refused from the file too.
 pub(crate) fn decode(bytes: &[u8], limits: &Limits) -> Result<(Vec<Page>, Accents), Error> {
     let mut r = Reader(bytes);
     let (accents, count, announced) = header(&mut r, limits)?;
@@ -170,6 +192,17 @@ pub(crate) fn decode(bytes: &[u8], limits: &Limits) -> Result<(Vec<Page>, Accent
         return Err(Error::Corrupt(
             "the file does not end where its content does",
         ));
+    }
+    // Only looked up, never walked: its order cannot reach a result.
+    let mut urls = std::collections::HashSet::new();
+    for page in &pages {
+        match valid(page, limits) {
+            Err(Error::InvalidPage(why)) => return Err(Error::Corrupt(why)),
+            other => other?,
+        }
+        if page.passages.is_empty() || !urls.insert(page.url.as_str()) {
+            return Err(Error::Corrupt("a page with no passage, or kept twice"));
+        }
     }
     Ok((pages, accents))
 }

@@ -2,8 +2,12 @@
 //! renamed over it, so that a write is whole or absent whatever happens to
 //! the process (docs/SPEC.md, stage 4c, "Writing is safe by construction").
 
+mod check;
+mod file;
 mod format;
 mod scan;
+#[cfg(test)]
+mod tests;
 mod writer;
 
 pub use scan::{Found, Scan};
