@@ -3,6 +3,25 @@
 A *sourcier* is a dowser: someone who finds springs. This one finds sources on
 the web and returns passages with where they come from.
 
+## What it does today
+
+Given the address of a page, Sourcier checks that the site lets it in
+(robots.txt, and the refusals sites address to AI), fetches the page over a
+connection pinned to a public address, and cuts it into passages. The
+passages come with the page's URL, the time it was read and the hash of its
+bytes, and each says where it sits in the text, so that what is quoted
+later can be traced to where it was read. From a starting page it can follow links across a
+site, within bounds the caller sets.
+
+A second package in this repository, [`indexall`](indexall/README.md), keeps
+passages on disk and ranks them for a query of words, by a formula written
+in [the spec](docs/SPEC.md) and computed in whole numbers: the same passages
+and the same query give the same order and the same scores on every machine.
+
+Not there yet: one command that takes a question and a site and returns the
+best passages. The two halves exist; joining them is the next step. PDF
+files are not read yet either.
+
 ## Use
 
 The library can also [explore a site](docs/EXPLORE.md) from starting URLs,
@@ -175,12 +194,13 @@ A TLS body delimited by EOF requires a close notification.
 
 - Deterministic code only: no language model anywhere in the tool.
 - Every passage returned says where it comes from.
-- Small and self-contained: one Rust crate, few dependencies, each one justified.
+- Small and self-contained: two Rust packages, few dependencies, each one
+  justified; `indexall` has none.
 
 ## Build
 
 ```bash
-cargo test
+cargo test --workspace
 ```
 
 Rust toolchain pinned in `rust-toolchain.toml`.
@@ -200,5 +220,6 @@ Sourcier is dual-licensed:
 The licence covers the code, not the name: a modified version must not be
 presented as Sourcier.
 
-Contributions will need a contributor agreement, so that both licences stay
-possible; it will be added before the first outside pull request is accepted.
+Contributions come with the [contributor agreement](CLA.md) (version 1, a
+draft awaiting legal review), so that both licences stay possible. See
+[how to contribute](CONTRIBUTING.md).
