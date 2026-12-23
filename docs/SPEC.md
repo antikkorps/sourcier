@@ -416,7 +416,7 @@ a `Content-Length` larger and smaller than the body, a chunked body with a
 huge or malformed chunk size, the proxy variables, and a count of the
 connections and of the name resolutions made during one `fetch`.
 
-## Refusals addressed to AI (any time between two stages)
+## Refusals addressed to AI (done)
 
 Decided by the maintainer on 2026-12-22: a site that refuses tools like
 this one is obeyed, even when it does not name Sourcier. Many sites write
@@ -426,12 +426,8 @@ rule 5 of stage 2a and changes nothing else in it.
 
 1. **Groups written for AI agents.** A closed list of product tokens, kept
    in one place in the code with the date it was last reviewed, names the
-   agents that read pages for an AI model or for its user (`GPTBot`,
-   `ChatGPT-User`, `OAI-SearchBot`, `ClaudeBot`, `Claude-User`,
-   `Claude-SearchBot`, `anthropic-ai`, `PerplexityBot`, `Perplexity-User`,
-   `Google-Extended`, `Applebot-Extended`, `CCBot`, `Bytespider`,
-   `Amazonbot`, `meta-externalagent`, `cohere-ai`: the plan checks each
-   against its owner's documentation and proposes the list). When no group
+   agents that read pages for an AI model or for its user (the list is
+   in "Decisions after the plan" below). When no group
    names `sourcier`, a path is allowed only if the group for `*` allows it
    and every group naming a token of the list allows it too. A group that
    names `sourcier` is the site speaking to us: it alone applies, as today.
@@ -457,6 +453,44 @@ group for `sourcier` beside refusals for the others, signals repeated or
 contradictory in one group, a signal in the group of a listed agent only,
 odd case and spacing, and the cost on a `robots.txt` with thousands of
 groups.
+
+### Decisions after the plan
+
+Taken on 2026-12-23, on the plan posted in issue 32.
+
+1. **The list.** Each token was read on its owner's page that day:
+   `GPTBot`, `OAI-SearchBot`, `ChatGPT-User` (OpenAI); `ClaudeBot`,
+   `Claude-SearchBot`, `Claude-User` (Anthropic); `PerplexityBot`,
+   `Perplexity-User`; `Google-Extended` and `Applebot-Extended`, which are
+   tokens of control and crawl nothing themselves; `CCBot`; `Amazonbot`,
+   `Amzn-SearchBot`, `Amzn-User`; `meta-externalagent`,
+   `meta-externalfetcher`, `Meta-WebIndexer`. Three have no current owner
+   page and stay: `anthropic-ai`, `cohere-ai`, `Bytespider`. The list is of
+   what sites write to refuse AI agents, not of the agents that exist: a
+   site that still writes one of these means it. Left out: ordinary search
+   crawlers, agents that check advertisements or build link previews, and
+   crawls a site's owner asks for. A token is matched as `sourcier` is.
+2. **Groups.** Several groups for one token are merged, as RFC 9309 asks;
+   then the strictest across `*` and the listed tokens wins. When an
+   ordinary disallow of the group for `*` also applies, the ordinary error
+   is the one returned; otherwise the first refusing token of the list is
+   named.
+3. **The signal's syntax**, as Cloudflare's documentation of its managed
+   `robots.txt` shows it: `Content-Signal: search=yes, ai-train=no`, a
+   line of its group that applies to all its paths. The field name and the
+   keys ignore case; spaces are allowed around `,` and `=`. Only the value
+   `yes`, in lower case, allows: an empty value, a bare key and `YES` are
+   `no`. Unknown keys are ignored. Several lines or pairs for one key: any
+   `no` wins. A line before the first `User-agent` line is read as if in
+   the group for `*`.
+4. **A signal ends its group for the lines that follow**, and nothing
+   stage 2a refused becomes allowed by it: the reading of stage 2a, which
+   did not know the line, is kept beside the new one and both must allow.
+5. **Redirections.** A refusal by a listed group or by `ai-input=no` is
+   checked at every hop. `search=no` is reported if any hop says it.
+6. **The report.** `no_index` on the fetched page and on the document; the
+   command line keeps its version 2 output and says it in one line on
+   standard error.
 
 ## Stage 3a — pages that are not UTF-8 (done)
 
