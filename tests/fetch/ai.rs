@@ -136,3 +136,13 @@ fn extension_cannot_lift_existing_denial() {
         Disallowed
     );
 }
+
+#[test]
+fn first_refusal_in_table_order() {
+    for (first, second) in [("ClaudeBot", "GPTBot"), ("GPTBot", "ClaudeBot")] {
+        blocked(
+            &format!("User-agent: {first}\nDisallow: /\nUser-agent: {second}\nDisallow: /"),
+            "group GPTBot",
+        );
+    }
+}
