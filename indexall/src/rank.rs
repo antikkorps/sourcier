@@ -8,31 +8,52 @@ pub struct Hit {
     pub score: u64,
 }
 
-/// How many times a clause occurs in a passage's words; overlapping
-/// occurrences of a phrase each count.
-fn occurrences(found: &[String], clause: &[String]) -> u64 {
-    found.windows(clause.len()).filter(|w| *w == clause).count() as u64
+/// How many times a phrase occurs in a passage's words; overlapping
+/// occurrences each count.
+fn occurrences<T: PartialEq>(found: &[T], phrase: &[T]) -> u64 {
+    found.windows(phrase.len()).filter(|w| *w == phrase).count() as u64
+}
+
+/// The clauses of one word, sorted, each with its place among the clauses:
+/// a passage's word is then looked up once, whatever the query's length.
+fn singles<T: Ord>(clauses: &[Vec<T>]) -> Vec<(&T, usize)> {
+    let mut found = Vec::new();
+    for (i, clause) in clauses.iter().enumerate() {
+        if let [word] = clause.as_slice() {
+            found.push((word, i));
+        }
+    }
+    found.sort();
+    found
 }
 
 /// A passage's number of words and, per clause, its occurrences.
-fn tally(text: &str, query: &Query, settings: &Settings) -> (u64, Vec<u64>) {
-    let found = words(text, settings.accents);
-    let counts = query
-        .clauses
-        .iter()
-        .map(|c| occurrences(&found, c))
-        .collect();
+fn tally<T: Ord>(found: &[T], clauses: &[Vec<T>], singles: &[(&T, usize)]) -> (u64, Vec<u64>) {
+    let mut counts = vec![0; clauses.len()];
+    for word in found {
+        if let Ok(at) = singles.binary_search_by(|(single, _)| (*single).cmp(word)) {
+            counts[singles[at].1] += 1;
+        }
+    }
+    for (count, phrase) in counts.iter_mut().zip(clauses).filter(|(_, c)| c.len() > 1) {
+        *count = occurrences(found, phrase);
+    }
     (found.len() as u64, counts)
+}
+
+pub(crate) fn check_hits(hits: usize, settings: &Settings) -> Result<(), Error> {
+    match hits == 0 || hits > settings.limits.hits {
+        true => Err(Error::HitsOutOfRange {
+            limit: settings.limits.hits,
+            asked: hits,
+        }),
+        false => Ok(()),
+    }
 }
 
 fn check(passages: &[&str], hits: usize, settings: &Settings) -> Result<(), Error> {
     let limits = settings.limits;
-    if hits == 0 || hits > limits.hits {
-        return Err(Error::HitsOutOfRange {
-            limit: limits.hits,
-            asked: hits,
-        });
-    }
+    check_hits(hits, settings)?;
     if passages.len() > limits.passages {
         return Err(Error::TooManyPassages {
             limit: limits.passages,
@@ -91,6 +112,30 @@ fn score(
     Ok(Some(sum))
 }
 
+/// The best `hits` among passages already read as words, whatever a word
+/// is made of: text, or a number standing for it.
+pub(crate) fn rank_words<T: Ord>(
+    passages: &[Vec<T>],
+    clauses: &[Vec<T>],
+    all: bool,
+    hits: usize,
+) -> Result<Vec<Hit>, Error> {
+    let singles = singles(clauses);
+    let tallies: Vec<_> = passages
+        .iter()
+        .map(|p| tally(p, clauses, &singles))
+        .collect();
+    let total = tallies.iter().map(|t| t.0).sum::<u64>();
+    let weights = weights(&tallies, clauses.len())?;
+    let mut best = Vec::new();
+    for (passage, tally) in tallies.iter().enumerate() {
+        if let Some(score) = score(tally, &weights, all, total, tallies.len() as u64)? {
+            keep(&mut best, Hit { passage, score }, hits);
+        }
+    }
+    Ok(best)
+}
+
 /// The best `hits` passages for `query`, best first, by reading every one
 /// (docs/SPEC.md, "The score" and "Order").
 pub fn rank(
@@ -101,15 +146,9 @@ pub fn rank(
 ) -> Result<Vec<Hit>, Error> {
     query.fits(settings)?;
     check(passages, hits, settings)?;
-    let tallies: Vec<_> = passages.iter().map(|p| tally(p, query, settings)).collect();
-    let total = tallies.iter().map(|t| t.0).sum::<u64>();
-    let weights = weights(&tallies, query.clauses.len())?;
-    let all = query.mode == Match::All;
-    let mut best = Vec::new();
-    for (passage, tally) in tallies.iter().enumerate() {
-        if let Some(score) = score(tally, &weights, all, total, tallies.len() as u64)? {
-            keep(&mut best, Hit { passage, score }, hits);
-        }
-    }
-    Ok(best)
+    let read: Vec<_> = passages
+        .iter()
+        .map(|p| words(p, settings.accents))
+        .collect();
+    rank_words(&read, &query.clauses, query.mode == Match::All, hits)
 }
