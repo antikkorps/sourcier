@@ -566,6 +566,27 @@ fn a_writer_too_refuses_a_file_over_its_size_limit() {
         })
     );
     assert!(Writer::open(&d, &s(size)).is_ok());
+    // The size named is the file's own, not the limit plus one.
+    let narrow = Limits {
+        store_bytes: size - 20,
+        ..Limits::default()
+    };
+    let over = Some(Error::StoreTooLarge {
+        limit: size - 20,
+        bytes: size,
+    });
+    assert_eq!(Scan::open(&d, narrow).err(), over);
+    assert_eq!(
+        Writer::open(
+            &d,
+            &Settings {
+                limits: narrow,
+                ..Settings::default()
+            }
+        )
+        .err(),
+        over
+    );
 }
 
 #[test]

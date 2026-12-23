@@ -38,8 +38,9 @@ fn pages(size: usize) -> Vec<Page> {
 fn dense(settings: &Settings) {
     let words: String = (0..32).map(|j| format!("w{j} ")).collect();
     for size in [50_000, 100_000] {
-        let dir = std::env::temp_dir().join(format!("indexall-cost-dense-{size}"));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir =
+            std::env::temp_dir().join(format!("indexall-cost-dense-{size}-{}", std::process::id()));
+        std::fs::create_dir(&dir).expect("a directory nobody has yet: remove it or run again");
         let mut writer = Writer::open(&dir, settings).unwrap();
         for i in 0..size {
             let text = format!("{words}x{}", i % 7);
@@ -89,8 +90,8 @@ fn main() {
     dense(&settings);
     let common: String = (0..32).map(|j| format!("w{} ", j * 3)).collect();
     for size in [50_000, 100_000, 200_000] {
-        let dir = std::env::temp_dir().join(format!("indexall-cost-{size}"));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = std::env::temp_dir().join(format!("indexall-cost-{size}-{}", std::process::id()));
+        std::fs::create_dir(&dir).expect("a directory nobody has yet: remove it or run again");
         let mut writer = Writer::open(&dir, &settings).unwrap();
         pages(size)
             .into_iter()

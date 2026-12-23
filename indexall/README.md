@@ -9,8 +9,10 @@ Pages go in through a `Writer` and are found through a `Scan`:
 ```rust
 use indexall::{Limits, Match, Page, Passage, Scan, Settings, Writer};
 
-let dir = std::env::temp_dir().join("indexall-readme");
-let mut writer = Writer::open(&dir, &Settings::default())?;
+# // A directory of this run alone: never one that was already there.
+# let dir = std::env::temp_dir().join(format!("indexall-readme-{}", std::process::id()));
+# std::fs::create_dir(&dir).expect("a directory nobody has yet");
+let mut writer = Writer::open(&dir, &Settings::default())?; // `dir`: where the store is kept
 writer.replace(Page {
     url: "https://example.invalid/varnelle".into(),
     title: "Varnelle".into(),

@@ -44,8 +44,9 @@ fn hand_over(writer: &mut Writer, doc: &Document) {
 }
 
 fn store() -> std::path::PathBuf {
+    // A directory of this run alone: never one that was already there.
     let dir = std::env::temp_dir().join(format!("sourcier-indexall-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir(&dir).expect("a directory nobody has yet");
     dir
 }
 
