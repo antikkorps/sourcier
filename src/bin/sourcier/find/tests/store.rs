@@ -92,3 +92,40 @@ fn a_passage_limit_under_what_the_store_holds_is_a_refusal() {
         3
     );
 }
+
+#[test]
+fn a_store_written_under_the_other_accent_rule_is_refused_when_only_asked() {
+    let dir = store();
+    let keep = Settings {
+        accents: indexall::Accents::Keep,
+        ..Settings::default()
+    };
+    let mut writer = Writer::open(&dir, &keep).unwrap();
+    let passage = indexall::Passage {
+        text: "café".into(),
+        start: 0,
+        end: 5,
+        preformatted: false,
+    };
+    let page = indexall::Page {
+        url: "https://a.test/".into(),
+        title: String::new(),
+        retrieved_at: 0,
+        page_sha256: "0".repeat(64),
+        passages: vec![passage],
+    };
+    writer.replace(page).unwrap();
+    writer.commit().unwrap();
+    drop(writer);
+    let mut s = site();
+    for ran in [
+        find("find|cafe", &dir, None),
+        find(READ, &dir, Some(&mut s)),
+    ] {
+        assert_eq!(
+            (ran.code, ran.why.as_str(), ran.out.as_str()),
+            (1, "the store was created with the other accent setting", "")
+        );
+    }
+    assert!(s.asked.is_empty());
+}

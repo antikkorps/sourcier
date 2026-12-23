@@ -4,7 +4,7 @@ use super::{Find, store};
 use crate::Failure;
 use indexall::{Page, Passage, Settings, Writer};
 use sourcier::{
-    Document, End, Event, ExploreOptions, ExploreTransport, Explorer, NetError, Report,
+    Document, End, Event, ExploreOptions, ExploreTransport, Explorer, NetError, Refusal, Report,
 };
 use std::io::Write;
 
@@ -34,6 +34,14 @@ fn hand_over(writer: &mut Writer, doc: &Document) -> Result<(), Failure> {
     writer.replace(page(doc)).map_err(store)
 }
 
+/// What a site no longer serves at an address leaves the store with it:
+/// the page moved, or is now the copy of another. `now` is where it is read.
+fn leave(writer: &mut Writer, address: &str, now: &str) {
+    if address != now {
+        writer.remove(address);
+    }
+}
+
 fn summary(err: &mut impl Write, r: &Report) {
     let end = match r.end {
         End::Exhausted => "no link left to follow",
@@ -53,6 +61,11 @@ fn summary(err: &mut impl Write, r: &Report) {
 fn nothing(first: Option<Failure>, r: &Report) -> Failure {
     match first {
         Some(failure) => failure,
+        // Refused before any attempt: by the rules of fetching, or as no URL.
+        None if r.scheme + r.port > 0 => Failure(
+            3,
+            "--from uses a scheme or a port that is not allowed".into(),
+        ),
         None if r.attempts == 0 => Failure(2, "--from is not a URL that may be read".into()),
         None => Failure(4, "the time budget ran out before a page was read".into()),
     }
@@ -74,12 +87,23 @@ pub fn pages<T: ExploreTransport<Error = NetError>>(
     // Oldest first, whatever the query: which link is worth following for a
     // question is not decided here.
     loop {
-        let oldest = x.pending().next().map(|c| c.id);
-        let Some(id) = oldest else { break };
+        let oldest = x.pending().next().map(|c| (c.id, c.url.clone()));
+        let Some((id, asked)) = oldest else { break };
         match x.step(id) {
-            Some(Event::Page(doc)) => hand_over(&mut writer, &doc)?,
-            Some(Event::Duplicate { .. }) => {}
+            Some(Event::Page(doc)) => {
+                leave(&mut writer, &asked, &doc.url);
+                hand_over(&mut writer, &doc)?
+            }
+            // Its text is kept under the first address that gave it.
+            Some(Event::Duplicate { url, first }) => {
+                leave(&mut writer, &url, &first);
+                leave(&mut writer, &asked, &first);
+            }
             Some(Event::Failure(e)) => {
+                if matches!(e.reason, Refusal::Status(404 | 410)) {
+                    writer.remove(&asked);
+                    writer.remove(&e.url);
+                }
                 let failure = Failure::from(e);
                 let _ = writeln!(err, "sourcier: a page was not read: {}.", failure.1);
                 first.get_or_insert(failure);

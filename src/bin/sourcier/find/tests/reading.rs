@@ -89,16 +89,31 @@ fn no_page_read_fails_with_the_first_page_s_code_and_keeps_the_store() {
     assert_eq!((cut.code, cut.out.as_str()), (4, ""));
     assert_eq!(std::fs::read(dir.join("passages.bin")).unwrap(), before);
 
+    // A starting URL the rules of fetching refuse is a refusal; one that is
+    // no URL is a mistake of the caller. Neither costs a site a request.
     let mut untouched = site();
-    let refused = find(
-        "find|founded|--from|ftp://a.test/",
-        &dir,
-        Some(&mut untouched),
-    );
-    assert_eq!(
-        (refused.code, refused.why.as_str()),
-        (2, "--from is not a URL that may be read")
-    );
+    for (from, code, why) in [
+        (
+            "http://a.test/",
+            3,
+            "--from uses a scheme or a port that is not allowed",
+        ),
+        (
+            "ftp://a.test/",
+            3,
+            "--from uses a scheme or a port that is not allowed",
+        ),
+        (
+            "https://a.test:8443/",
+            3,
+            "--from uses a scheme or a port that is not allowed",
+        ),
+        ("https://", 2, "--from is not a URL that may be read"),
+    ] {
+        let words = format!("find|founded|--from|{from}");
+        let refused = find(&words, &dir, Some(&mut untouched));
+        assert_eq!((refused.code, refused.why.as_str()), (code, why), "{from}");
+    }
     assert!(untouched.asked.is_empty());
 }
 

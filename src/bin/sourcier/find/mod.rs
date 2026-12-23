@@ -70,6 +70,11 @@ pub fn run<T: ExploreTransport<Error = NetError>>(
         read::pages(&f, from, time, &settings, &mut transport(f.timeout), err)?;
     }
     let scan = Scan::open(&f.store, settings.limits).map_err(store)?;
+    // A reading refuses such a store when it takes it; asking alone must too,
+    // or the query would be read by one rule and the passages by the other.
+    if scan.accents() != settings.accents {
+        return Err(store(Error::AccentsDiffer));
+    }
     let found = scan.search(&f.query, f.mode, f.hits).map_err(asked)?;
     output::emit(out, &f, &scan, &found).map_err(crate::written)
 }

@@ -953,8 +953,13 @@ the scan; how space is recovered when pages are read again.
 2. **The reading does not look at the query.** Pages are tried oldest
    first: the starting page, its links in page order, then theirs. Which
    link is worth following for a question is not decided by this tool.
-3. **What a site refuses is not kept.** A page read under `search=no` is
-   not put in the store, and is taken out of it if an earlier run kept it.
+3. **What a site refuses or no longer serves is not kept.** A page read
+   under `search=no` is not put in the store, and is taken out of it if an
+   earlier run kept it. An address tried in a run loses what it had when
+   the page moved (it is kept under where it is now), when it became the
+   copy of a page already read in the run (kept under the first address),
+   or when the site answers 404 or 410. Any other failure leaves it as it
+   was. An address no run tries again keeps what it had: a known limit.
 4. **Nothing is chosen silently.** The store's directory is given by the
    caller. One limit holds for a passage on both sides: the one extraction
    cuts by is the one the store accepts.

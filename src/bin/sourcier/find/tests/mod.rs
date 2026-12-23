@@ -1,5 +1,6 @@
 use super::args::{Command, command};
 mod reading;
+mod stale;
 mod store;
 mod usage;
 use indexall::{Scan, Settings, Writer};
@@ -34,16 +35,21 @@ impl Transport for &mut Site {
         if let Some(e) = self.down {
             return Err(e);
         }
-        let page = |body: &str| (200, "text/html", body.as_bytes().to_vec());
-        let (status, kind, body) = match (r.path.as_str(), self.pages.get(r.path.as_str())) {
-            ("/robots.txt", _) => (200, "text/plain", self.robots.as_bytes().to_vec()),
-            (_, Some(body)) => page(body),
-            _ => (404, "text/html", vec![]),
+        // A body is a page, `->` and where it now is, or `!` and a status.
+        let known = self.pages.get(r.path.as_str()).map(String::as_str);
+        let (status, name, value, body) = match (r.path.as_str(), known) {
+            ("/robots.txt", _) => (200, "Content-Type", "text/plain", self.robots),
+            (_, None) => (404, "Content-Type", "text/html", ""),
+            (_, Some(to)) if to.starts_with("->") => (302, "Location", &to[2..], ""),
+            (_, Some(code)) if code.starts_with('!') => {
+                (code[1..].parse().unwrap(), "Content-Type", "text/html", "")
+            }
+            (_, Some(body)) => (200, "Content-Type", "text/html", body),
         };
         Ok(Response {
             status,
-            headers: vec![("Content-Type".into(), kind.as_bytes().to_vec())],
-            body,
+            headers: vec![(name.into(), value.as_bytes().to_vec())],
+            body: body.as_bytes().to_vec(),
             cut: false,
         })
     }

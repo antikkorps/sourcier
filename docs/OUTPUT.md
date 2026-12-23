@@ -17,9 +17,9 @@ defaults to HTML regardless of the filename. Use `--kind text` for literal
 text. There is no stdin mode. `fetch` uses the final response's media type
 and charset, follows the library's redirect policy and obeys robots.txt.
 
-Time is a signed 64-bit count of UTC seconds since the Unix epoch. Only
-`fetch` can omit it, in which case the program reads the clock once for the
-timestamp. Supplying it never changes the TLS clock or fetch budget.
+Time is a signed 64-bit count of UTC seconds since the Unix epoch. `fetch`
+and `find` can omit it. A command that reads the network then reads the
+clock once for the timestamp; `find` without `--from` needs no time. Supplying it never changes the TLS clock or fetch budget.
 
 ## Worked example
 
@@ -133,7 +133,7 @@ fit succeeds. The first overflow stops resolution and fails the page
 with exit 3 and empty stdout. The error names the limit exceeded.
 
 Depth, tag and link limits must be valid even for text, where they do not apply.
-The following options apply only to `fetch`.
+The following options apply to `fetch`, and to the reading of `find`.
 
 | Option | Default | Meaning and source |
 | --- | ---: | --- |
@@ -166,13 +166,23 @@ With `--from`, pages are read first, from that URL: the pages of its host
 only, the starting page then its links in page order, then theirs, whatever
 the query. Each page read is kept whole under its final URL, in place of
 what an earlier run kept there. A page whose site says `search=no` is not
-kept, and is taken out if it was. The pages of a run are committed
-together, before the query is asked: all of them or none. Without `--from`
-nothing uses the network.
+kept, and is taken out if it was. So is what a site no longer serves at an
+address tried in this run: a page that moved leaves its old address, a
+page that became the copy of another one read in this run is kept under
+the first address only, and a page answered by 404 or 410 goes out. A page
+that only failed (another status, the network) stays as it was. The pages
+of a run are committed together, before the query is asked: all of them or
+none. Without `--from` nothing uses the network.
+
+An address that this run did not try keeps what it had: a page no link
+leads to any more is not found out. When no page at all is read, nothing
+changes, the starting page's own removal included.
 
 The query is then asked of everything the store holds, earlier runs
-included. Words are runs of letters and digits; case and accents do not
-count; words between double quotes must follow each other. The rules and
+included. Words are runs of letters and digits; case does not count, nor
+do the accents of Latin letters from U+00C0 to U+017F (`é` is `e`; other
+scripts keep their marks); words between double quotes must follow each
+other. The rules and
 the score are in [the spec](SPEC.md), stage 4c.
 
 ```jsonl
@@ -215,8 +225,11 @@ URL than the limit given is refused (exit 3). Requests to one host are a
 second apart at least, more if its robots file asks.
 
 Exit codes are those below. A query with no word or an unclosed quote is 2.
-A store that was never committed to, that another writer holds, or whose
-file cannot be read is 1.
+A `--from` that is no URL is 2; one whose scheme or port is not allowed is
+3. A store that was never committed to, that was written under the other
+accent rule, or whose file cannot be read is 1. So is, for a reading, a
+store another writer holds; asking alone takes no lock and answers from
+the last committed state, which is always whole.
 
 ## Exit status
 
