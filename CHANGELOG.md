@@ -4,6 +4,9 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- Participation is by invitation for now: issues, pull requests and comments
+  are open to collaborators only (see CONTRIBUTING).
+
 - `fetch` and `extract` report pages with no passage (no text, or spaces
   only) on standard error. `find` reports them during reading and counts
   them in its summary.

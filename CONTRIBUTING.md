@@ -4,6 +4,17 @@ Thank you for your interest. Read the [README](README.md) and
 [docs/SPEC.md](docs/SPEC.md) first: the spec says what is being built now,
 and what is deliberately left for later.
 
+## Taking part, for now
+
+The project is at an early stage and participation is by invitation: issues,
+pull requests and comments are open to collaborators only. To propose
+something, contact the maintainer through their GitHub profile.
+
+Once invited: open an issue that describes the change before writing it, and
+accept the agreement below before your first pull request. A review or a
+suggestion from an account that has not accepted the agreement is hidden and
+not taken up.
+
 ## Licence and contributor agreement
 
 Sourcier is dual-licensed: AGPL-3.0 for everyone, and a commercial licence
