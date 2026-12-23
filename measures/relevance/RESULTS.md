@@ -1,0 +1,88 @@
+# Results
+
+Measured on 2026-12-23 with `main` at 5795951, on the three stores of issue
+61, after the predictions were pushed (commit 709aa76). `results.jsonl` holds
+one line per question.
+
+| Site | Kind | Questions | Passage in first 3 | in first 10 | Page in first 3 | in first 10 | Repeated texts in the first ten (median) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| legislation.gov.uk | close | 8 | 7 | 7 | 8 | 8 | 7 |
+| legislation.gov.uk | plain | 7 | 0 | 0 | 4 | 6 | 6 |
+| conseil-constitutionnel.fr | close | 8 | 8 | 8 | 8 | 8 | 0.5 |
+| conseil-constitutionnel.fr | plain | 7 | 1 | 2 | 5 | 7 | 1 |
+| service-public.gouv.fr | close | 8 | 5 | 6 | 8 | 8 | 4.5 |
+| service-public.gouv.fr | plain | 7 | 0 | 2 | 4 | 5 | 3 |
+| **All** | close | 24 | 20 | 21 | 24 | 24 | |
+| **All** | plain | 21 | 1 | 4 | 13 | 18 | |
+
+No question was stale.
+
+## Against the predictions
+
+1. Close questions find their passage: **held** (20 of 24 in the first 3,
+   at least 17 expected; 21 in the first 10, at least 20 expected).
+2. Plain questions mostly do not: **held**, and by more than expected (1 of
+   21 in the first 3, 4 in the first 10; at most 7 and 10 expected).
+3. The page comes more often than the passage for plain questions: **held**
+   (18 of 21 in the first 10, at least 12 expected).
+4. Repeated texts on legislation.gov.uk and not elsewhere: **failed**. Held
+   for legislation.gov.uk (medians 7 and 6). Failed for the two others:
+   0.5 and 1 on conseil-constitutionnel.fr where 0 was expected, 4.5 and 3
+   on service-public.gouv.fr where at most 1 was expected.
+5. Close questions do worst on legislation.gov.uk: **failed**. They do
+   worst on service-public.gouv.fr (5 of 8 against 7 of 8).
+6. Most plain misses come from words absent from the passage: **held** (16
+   of the 17 plain questions whose passage is not in the first 10).
+
+## The misses, by cause
+
+Twenty-four questions do not have their passage in the first 3.
+
+**The words of the question are not in the passage** (16, all plain): the
+passage shares at most one word that is not a common word with the
+question. `deleted` against `erase`, `legal` against `lawful`, `leak`
+against `personal data breach`, `peine capitale` against `peine de mort`,
+`chef de l'État` against `Président de la République`, `fiches de paie`
+against `bulletins de salaire`. Two of them are word forms rather than
+other words (`risks` and `assess` against `risk` and `assessment`). The
+tool matches words as written, by design; these are counted, not corrected.
+
+**A common word outweighs the rare one** (2, plain): `innocent` is in the
+passage, which comes at rank 10 behind passages holding `n'ai pas été`;
+`garder` and `retraité` are in the passage, at rank 9 behind `faut-il` and
+`une fois`.
+
+**The passage is cut in two** (1, plain): the definition of personal data
+is stored without the term it defines; `“Personal data”` and `means any
+information relating to an identified or identifiable living individual`
+are two passages, and a question with the words `personal data` cannot
+reach the second.
+
+**A shorter line with the same words comes first** (3, close; cause not in
+the list of the protocol): a heading or a line of a list, made of the
+question's words and nothing else, outranks the sentence that answers.
+`Quel est le montant du prêt ?` comes before the amount of the stamp
+(rank 12); the title of the page, then every sentence of the page's
+furniture that quotes the title, come before the sentence saying what the
+service is (rank 65); a provision of 18 words holding the same list of
+words comes before the definition of 33 words (rank 17).
+
+**The same text repeated fills the first ranks** (1 close, and it worsens
+the others): a sentence present three times on the page takes ranks 1 to
+3, and the expected one is fourth.
+
+**Another passage holds more of the question's words** (1, plain): rank 8.
+
+## What was not expected
+
+- Repeats are not only the same section on several pages of
+  legislation.gov.uk. On service-public.gouv.fr the same sentence is
+  several times *in one page* (one copy for each situation the notice
+  covers), and a title comes twice.
+- A page of the right notice is almost always in the first ten (42 of 45),
+  even when its passage is not.
+
+## Limits
+
+Forty-five questions, written by the one who built the tool. One reading
+of each site. The causes are sorted by reading each miss, not by a rule.
