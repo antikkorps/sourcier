@@ -814,11 +814,46 @@ host or a trailing dot, a redirection out of the allowed hosts, a
 
 ### Stage 4c — an index of what was read (after 4b; to be detailed)
 
-The passages of the pages read are kept in an index on disk; a query of
-words returns the passages that hold them, ranked by a formula written in
-this document, the same for every query, with no learned model. How the
-index is stored, and with which dependency if any, is to be decided before
-this stage is written in full.
+The passages of the pages read are kept on disk; a query of words returns
+the passages that hold them, ranked by a formula written in this document,
+the same for every query, with no learned model.
+
+Decided by the maintainer on 2026-12-23, after the probe of issue 26: **the
+index is our own, in Rust, with no dependency.** We answer for our results
+ourselves, and when they have to improve we work on them directly. The
+probe measured SQLite with FTS5 and Tantivy; both work, and neither is
+taken: Tantivy's scores move with the inner history of its index, which
+the first rule of this document forbids, and SQLite brings foreign code
+and a time that grows with how common a word is.
+
+What the plan of this stage starts from:
+
+1. **The reference is a scan.** Reading every passage at each query and
+   ranking on the fly gives the right answers with nothing to trust but the
+   passages: 80 ms for a hundred thousand passages with a naive program.
+   It is built first, and stays: whatever index comes after must return
+   the same passages, in the same order, with the same scores, as the scan
+   on the same input. That equality is the index's test.
+2. **The formula is stated here before the code**: BM25 on the words of a
+   passage, with its two constants, what counts as the length of a passage,
+   and how a phrase is scored. A score can be recomputed by hand.
+3. **Ties are broken by a rule of this document** (the order in which the
+   passages were read), before the best are kept, never after.
+4. **A word** is a run of letters and digits, in lower case; whether
+   accents are kept or folded is a setting, the same for indexing and for
+   the query, and its default is decided in the plan. No stemming.
+5. **Writing is safe by construction**: one writer at a time, a second one
+   refused with an error that says so; a write is whole or absent after
+   the process is killed at any moment; a reader sees what was committed.
+   These are tested as the probe tested them.
+6. **Deterministic on disk**: the same passages read in the same order
+   give the same files, byte for byte.
+7. **Bounded**: a query has a limit on its bytes and on its words; a word
+   held by most passages is answered within the stage's time rule or
+   refused, not left to run.
+
+Not decided: the layout of the files; from what size the index replaces
+the scan; how space is recovered when pages are read again.
 
 ## Stage 5 — PDF files (decided, not started; to be detailed before it is)
 
