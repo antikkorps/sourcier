@@ -171,7 +171,8 @@ address this run went through: a page that moved leaves its old address
 and every address the redirects passed by, a page that became the copy of
 another one read in this run is kept under the first address only, and a
 page answered by 404 or 410 goes out, with the addresses that led to it. A
-page that only failed (another status, the network) stays as it was. The pages
+page that only failed (another status, the network) stays as it was, and
+so does an address that leads to it. The pages
 of a run are committed together, before the query is asked: all of them or
 none. Without `--from` nothing uses the network.
 

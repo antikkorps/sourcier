@@ -7,7 +7,7 @@ use sourcier::{
     Document, End, Event, ExploreOptions, ExploreTransport, Explorer, NetError, Refusal, Report,
     Restriction,
 };
-use std::io::Write;
+use std::{collections::BTreeSet, io::Write};
 
 /// A document's page for the store: every field as extraction gave it.
 fn page(doc: &Document) -> Page {
@@ -37,8 +37,15 @@ fn hand_over(writer: &mut Writer, doc: &Document) -> Result<(), Failure> {
 
 /// What a site no longer serves at an address leaves the store with it.
 /// `hops` are the addresses the step went through, the last one included;
-/// only the one where a page is read now stays.
-fn settle(writer: &mut Writer, hops: &[String], event: &Event<NetError>) {
+/// only the one where a page is read now stays. `known` holds the addresses
+/// this run already settled: tried is not enough, one that only failed
+/// says nothing of those that lead to it.
+fn settle(
+    writer: &mut Writer,
+    known: &mut BTreeSet<String>,
+    hops: &[String],
+    event: &Event<NetError>,
+) {
     use Refusal::{Exploration, Status};
     let kept = match event {
         Event::Page(doc) => Some(&doc.url),
@@ -46,13 +53,17 @@ fn settle(writer: &mut Writer, hops: &[String], event: &Event<NetError>) {
         // step cannot have gone through: named so that it could never go out.
         Event::Duplicate { first, .. } => Some(first),
         Event::Failure(e) => match e.reason {
-            // Gone, or leading to a page this run already read.
-            Status(404 | 410) | Exploration(Restriction::Visited) => None,
+            Status(404 | 410) => None,
+            // Leading to an address whose page was read, moved or is gone.
+            Exploration(Restriction::Visited) if known.contains(&e.url) => None,
             _ => return,
         },
     };
-    for address in hops.iter().filter(|a| Some(*a) != kept) {
-        writer.remove(address);
+    for address in hops {
+        if Some(address) != kept {
+            writer.remove(address);
+        }
+        known.insert(address.clone());
     }
 }
 
@@ -103,7 +114,7 @@ pub fn pages<T: ExploreTransport<Error = NetError>>(
     let mut writer = Writer::open(&f.store, settings).map_err(store)?;
     let options = ExploreOptions::new(f.limits.clone(), f.pages, f.budget);
     let mut x = Explorer::new(&[from], time, options, t)?;
-    let mut first = None;
+    let (mut first, mut known) = (None, BTreeSet::new());
     // Oldest first, whatever the query: which link is worth following for a
     // question is not decided here.
     loop {
@@ -111,7 +122,7 @@ pub fn pages<T: ExploreTransport<Error = NetError>>(
         let Some(event) = oldest.and_then(|id| x.step(id)) else {
             break;
         };
-        settle(&mut writer, x.hops(), &event);
+        settle(&mut writer, &mut known, x.hops(), &event);
         match event {
             Event::Page(doc) => hand_over(&mut writer, &doc)?,
             Event::Duplicate { .. } => {}

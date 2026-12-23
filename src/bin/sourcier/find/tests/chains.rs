@@ -65,3 +65,31 @@ fn an_address_that_now_leads_to_a_page_already_read_goes_out() {
     );
     assert!(ran.out.contains(r#""pages":3,"#), "{}", ran.out);
 }
+
+#[test]
+fn an_address_that_leads_to_one_that_only_failed_keeps_what_it_had() {
+    // `/brask` is tried first and fails; `/hall` then leads to it and is
+    // refused as already tried: nothing says either page is gone.
+    for failed in ["!500", "!403"] {
+        let (_, ran) = reread_from(with("/hall", OLD), |s| {
+            s.pages.insert("/brask", failed.into());
+            s.pages.insert("/hall", "->/brask".into());
+        });
+        assert!(ran.err.contains("(2 failed, 0 repeated)"), "{}", ran.err);
+        assert!(ran.out.contains(r#""pages":4,"#), "{failed} {}", ran.out);
+    }
+}
+
+#[test]
+fn an_address_that_leads_to_one_found_gone_or_moved_goes_out() {
+    for (brask, pages) in [("!404", 2), ("->/end", 3)] {
+        let (_, ran) = reread_from(with("/hall", OLD), |s| {
+            s.pages.insert("/brask", brask.into());
+            s.pages.insert("/end", "<p>A new village.</p>".into());
+            s.pages.insert("/hall", "->/brask".into());
+        });
+        let count = format!(r#""pages":{pages},"#);
+        assert!(ran.out.contains(&count), "{brask} {}", ran.out);
+        assert!(!ran.out.contains("https://a.test/hall"), "{}", ran.out);
+    }
+}

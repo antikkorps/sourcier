@@ -958,9 +958,11 @@ the scan; how space is recovered when pages are read again.
    earlier run kept it. An address a run goes through, a redirect's
    middle included, loses what it had when the page moved (it is kept
    under where it is now), when it became the copy of a page already read
-   in the run (kept under the first address), when it leads to one, or
-   when the site answers 404 or 410. Any other failure leaves it as it
-   was. An address no run tries again keeps what it had: a known limit.
+   in the run (kept under the first address), or when the site answers
+   404 or 410. So does an address that leads to one the run already
+   settled in one of these ways. Any other failure leaves it as it was,
+   and so does leading to an address that only failed: tried is not
+   settled. An address no run tries again keeps what it had: a known limit.
 4. **Nothing is chosen silently.** The store's directory is given by the
    caller. One limit holds for a passage on both sides: the one extraction
    cuts by is the one the store accepts.
