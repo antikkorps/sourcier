@@ -151,7 +151,7 @@ fn passage(r: &mut Reader, limits: &Limits, index: usize) -> Result<Passage, Err
     })
 }
 
-fn page(r: &mut Reader, limits: &Limits, read: &mut usize) -> Result<Page, Error> {
+fn page(r: &mut Reader, limits: &Limits, read: &mut usize, announced: u64) -> Result<Page, Error> {
     let url = r.text(limits.url_bytes, |limit, bytes| Error::UrlTooLong {
         limit,
         bytes,
@@ -163,10 +163,16 @@ fn page(r: &mut Reader, limits: &Limits, read: &mut usize) -> Result<Page, Error
     let retrieved_at = i64::from_le_bytes(r.array()?);
     let sha = String::from_utf8(r.take(SHA_HEX)?.to_vec());
     let page_sha256 = sha.map_err(|_| Error::Corrupt("a digest is not text"))?;
-    // Nothing is reserved on the file's word: a count it lies about ends
-    // with the file, and the totals are compared at the end.
+    // A page cannot hold more than what is left of the file's own total,
+    // itself within the limit: nothing past it is read or reserved.
+    let count = r.u32()?;
+    if count as u64 > announced - *read as u64 {
+        return Err(Error::Corrupt(
+            "a page holds more passages than the file announces",
+        ));
+    }
     let mut passages = Vec::new();
-    for _ in 0..r.u32()? {
+    for _ in 0..count {
         passages.push(passage(r, limits, *read)?);
         *read += 1;
     }
@@ -184,9 +190,13 @@ fn page(r: &mut Reader, limits: &Limits, read: &mut usize) -> Result<Page, Error
 pub(crate) fn decode(bytes: &[u8], limits: &Limits) -> Result<(Vec<Page>, Accents), Error> {
     let mut r = Reader(bytes);
     let (accents, count, announced) = header(&mut r, limits)?;
+    // Every page kept has a passage at least.
+    if count > announced {
+        return Err(Error::Corrupt("more pages than passages"));
+    }
     let (mut pages, mut read) = (Vec::new(), 0);
     for _ in 0..count {
-        pages.push(page(&mut r, limits, &mut read)?);
+        pages.push(page(&mut r, limits, &mut read, announced)?);
     }
     if !r.0.is_empty() || read as u64 != announced {
         return Err(Error::Corrupt(

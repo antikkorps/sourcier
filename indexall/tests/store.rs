@@ -649,3 +649,78 @@ fn a_file_well_formed_and_impossible_is_refused_by_the_reader_and_by_the_writer(
         Some(Error::Corrupt(_))
     ));
 }
+
+#[test]
+fn a_group_of_passages_over_what_the_file_announces_is_refused_before_it_is_read() {
+    let d = committed(&[page("a", &["x", "y"])]);
+    let file = d.join("passages.bin");
+    let mut bytes = std::fs::read(&file).unwrap();
+    // The file says one passage in all, the page says two, and the second is malformed.
+    bytes[24..32].copy_from_slice(&1_u64.to_le_bytes());
+    let flag = bytes.len() - (4 + 1) - 1;
+    assert_eq!(bytes[flag], 0);
+    bytes[flag] = 2;
+    std::fs::write(&file, bytes).unwrap();
+    let limits = Limits {
+        passages: 1,
+        ..Limits::default()
+    };
+    let counted = Some(Error::Corrupt(
+        "a page holds more passages than the file announces",
+    ));
+    assert_eq!(Scan::open(&d, limits).err(), counted);
+    assert_eq!(
+        Writer::open(
+            &d,
+            &Settings {
+                limits,
+                ..Settings::default()
+            }
+        )
+        .err(),
+        counted
+    );
+    // What counts is what is left of the total once the pages before are read.
+    let d = committed(&[page("a", &["x"]), page("b", &["y", "z"])]);
+    let file = d.join("passages.bin");
+    let mut bytes = std::fs::read(&file).unwrap();
+    bytes[24..32].copy_from_slice(&2_u64.to_le_bytes());
+    let flag = bytes.len() - (4 + 1) - 1;
+    bytes[flag] = 2;
+    std::fs::write(&file, bytes).unwrap();
+    assert_eq!(Scan::open(&d, Limits::default()).err(), counted);
+    // More pages than passages cannot be: every page kept has one at least.
+    let d = committed(&[page("a", &["x"]), page("b", &["y"])]);
+    let file = d.join("passages.bin");
+    let mut bytes = std::fs::read(&file).unwrap();
+    bytes[24..32].copy_from_slice(&1_u64.to_le_bytes());
+    std::fs::write(&file, bytes).unwrap();
+    let pages = Some(Error::Corrupt("more pages than passages"));
+    assert_eq!(Scan::open(&d, Limits::default()).err(), pages);
+}
+
+#[test]
+fn a_store_whose_limit_cannot_hold_an_empty_file_is_refused_at_once() {
+    let s = |store_bytes| Settings {
+        limits: Limits {
+            store_bytes,
+            ..Limits::default()
+        },
+        ..Settings::default()
+    };
+    for too_small in [0, 31] {
+        let d = dir();
+        assert_eq!(
+            Writer::open(&d, &s(too_small)).err(),
+            Some(Error::StoreTooLarge {
+                limit: too_small,
+                bytes: 32
+            })
+        );
+        assert!(!d.join("passages.bin").exists());
+    }
+    let d = dir();
+    Writer::open(&d, &s(32)).unwrap().commit().unwrap();
+    assert_eq!(std::fs::metadata(d.join("passages.bin")).unwrap().len(), 32);
+    assert!(Scan::open(&d, s(32).limits).is_ok() && Writer::open(&d, &s(32)).is_ok());
+}

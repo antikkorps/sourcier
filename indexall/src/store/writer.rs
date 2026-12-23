@@ -55,6 +55,15 @@ fn lock(dir: &Path) -> Result<File, Error> {
 impl Writer {
     /// Takes the store for writing, creating it if nothing is there.
     pub fn open(dir: &Path, settings: &Settings) -> Result<Self, Error> {
+        // An empty store is a file too: a limit that cannot hold it would let
+        // a commit write what no one could open again.
+        let limit = settings.limits.store_bytes;
+        if format::HEADER > limit {
+            return Err(Error::StoreTooLarge {
+                limit,
+                bytes: format::HEADER,
+            });
+        }
         fs::create_dir_all(dir).map_err(io("creating the store's directory"))?;
         let dir = fs::canonicalize(dir).map_err(io("resolving the store's directory"))?;
         let _lock = lock(&dir)?;
