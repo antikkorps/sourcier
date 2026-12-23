@@ -30,7 +30,7 @@ impl<T: ExploreTransport> Explorer<'_, T> {
         self.s.mapping = false;
     }
     fn map(&mut self, u: Url, m: SitemapLimits) -> Result<xml::List, FetchError<T::Error>> {
-        let (_, r, _) = policy::read(
+        let policy::Retrieved { response: r, .. } = policy::read(
             u.clone(),
             &self.o.fetch,
             self.t,

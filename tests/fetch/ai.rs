@@ -80,6 +80,7 @@ fn signals() {
         "ai-input",
         "ai-input=",
         "ai-input=maybe",
+        "ai-input=YES",
         "ai-input=yes\nContent-Signal: ai-input=no",
     ] {
         blocked(
@@ -106,7 +107,7 @@ fn signal_boundaries() {
         "User-agent: GPTBot\nContent-Signal: search=yes\nUser-agent: Other\nDisallow: /",
     ] {
         let p = fetch(URL, 0, &limits(), &mut fake(vec![file(rules), html()])).unwrap();
-        assert!(format!("{p:?}").contains("no_index: false"));
+        assert!(!p.no_index);
     }
 }
 
@@ -121,8 +122,8 @@ fn no_index_across_hops() {
             let mut f = fake(vec![a, redirect("//b.test/q"), b, html()]);
             let p = fetch(URL, 0, &limits(), &mut f.clone()).unwrap();
             let d = fetch_and_extract(URL, 0, &limits(), &mut f).unwrap();
-            assert!(format!("{p:?}").contains("no_index: true"));
-            assert!(format!("{d:?}").contains("no_index: true"));
+            assert!(p.no_index);
+            assert!(d.no_index);
         }
     }
 }
@@ -130,5 +131,8 @@ fn no_index_across_hops() {
 #[test]
 fn extension_cannot_lift_existing_denial() {
     let rules = "User-agent: *\nContent-Signal: search=yes\nUser-agent: other\nDisallow: /";
-    assert_eq!(reason(URL,&limits(),&mut fake(vec![file(rules),html()])),Disallowed);
+    assert_eq!(
+        reason(URL, &limits(), &mut fake(vec![file(rules), html()])),
+        Disallowed
+    );
 }

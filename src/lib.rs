@@ -42,6 +42,8 @@ pub enum PageKind {
 /// Shared source metadata and passages in reading order.
 #[derive(Debug)]
 pub struct Document {
+    /// A robots search signal on at least one hop forbids indexing.
+    pub no_index: bool,
     /// How the bytes were interpreted.
     pub kind: PageKind,
     /// Selected character encoding and its origin.
@@ -172,6 +174,7 @@ pub fn extract_with_kind(
     };
     let passages = passages::split(&body, limits.passage);
     Ok(Document {
+        no_index: false,
         kind,
         encoding: EncodingInfo {
             name: codec.name(),
