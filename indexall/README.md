@@ -4,7 +4,30 @@ Keeps passages and ranks them for a query of words, by rules written down
 in [the spec](../docs/SPEC.md) (stage 4c). No dependency: the standard
 library only, no `unsafe`.
 
-For now it ranks passages handed to it, by reading every one:
+Pages go in through a `Writer` and are found through a `Scan`:
+
+```rust
+use indexall::{Limits, Match, Page, Passage, Scan, Settings, Writer};
+
+let dir = std::env::temp_dir().join("indexall-readme");
+let mut writer = Writer::open(&dir, &Settings::default())?;
+writer.replace(Page {
+    url: "https://example.invalid/varnelle".into(),
+    title: "Varnelle".into(),
+    retrieved_at: 1_700_000_000,
+    page_sha256: "0".repeat(64),
+    passages: vec![Passage { text: "Varnelle was founded in 1432.".into(), start: 0, end: 29, preformatted: false }],
+})?;
+writer.commit()?; // whole or absent, whatever happens to the process
+
+let scan = Scan::open(&dir, Limits::default())?;
+let found = scan.search("In what year was Varnelle founded?", Match::Any, 3)?;
+assert_eq!(found[0].page.title, "Varnelle");
+# std::fs::remove_dir_all(&dir).unwrap();
+# Ok::<(), indexall::Error>(())
+```
+
+The ranking alone, on passages handed to it:
 
 ```rust
 use indexall::{Match, Query, Settings, rank};

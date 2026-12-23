@@ -6,8 +6,10 @@ What a user or contributor would notice, newest first.
 
 - A second package, `indexall`, with no dependency: what a word is, how a
   query is read, and the score of a passage, as whole numbers so that every
-  machine gives the same. It ranks passages given to it; it keeps nothing on
-  disk yet. See stage 4c of [the spec](docs/SPEC.md).
+  machine gives the same. It keeps pages and their passages in one file,
+  written whole and renamed so that a write is whole or absent, with one
+  writer at a time, and answers a query by reading every passage. See stage
+  4c of [the spec](docs/SPEC.md).
 
 - Merge adjacent HTML text fragments so long runs of line endings take less time and memory.
 
