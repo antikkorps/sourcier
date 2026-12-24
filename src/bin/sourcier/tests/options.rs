@@ -38,7 +38,7 @@ fn check_limits(input: &str, expected: [usize; 10], allowed: &[(&str, u16)]) {
 fn options() {
     check_limits(
         "fetch u",
-        [4194304, 8192, 240, 128, 16384, 5, 512000, 64, 65536, 15],
+        [4194304, 8192, 240, 128, 65536, 5, 512000, 64, 65536, 15],
         &[("https", 443)],
     );
     check_limits(

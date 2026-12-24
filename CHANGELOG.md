@@ -4,6 +4,9 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- `--tag-bytes` defaults to 65536, up from 16384: two home pages of twenty
+  were refused for a tag carrying a drawing or a form's state, no text.
+
 - Participation is by invitation for now: issues, pull requests and comments
   are open to collaborators only (see CONTRIBUTING).
 

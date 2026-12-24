@@ -129,7 +129,7 @@ No settings come from configuration files or environment variables.
 | `--url-bytes` | 8192 | URL length, from the fetch example |
 | `--passage-bytes` | 240 | UTF-8 length, at least 4, from the fetch example |
 | `--depth` | 128 | HTML element nesting including implicit elements, from the fetch example |
-| `--tag-bytes` | 16384 | One decoded tag or comment. The spec's 15-page check found two failures at 4096 and none at 16384. |
+| `--tag-bytes` | 65536 | One decoded tag or comment. Of twenty home pages of legal and public sites read on 2026-12-24, five were refused at 4096, two at 16384 (an inline drawing of 29 KB, a form's state of 46 KB) and none at 65536. |
 | `--links` | 10000 | Text-bearing anchors with href, before filtering, including duplicates. |
 
 The default accommodates the largest of the 2,500, 5,000 and 10,000-entry

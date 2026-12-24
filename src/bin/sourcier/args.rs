@@ -143,7 +143,7 @@ pub(super) fn limits(o: &mut Options) -> Usage<Limits> {
         passage: number(o, "--passage-bytes", 240, 4)?,
         depth: number(o, "--depth", 128, 1)?,
         links: number(o, "--links", 10000, 1)?,
-        tag: number(o, "--tag-bytes", 16384, 1)?,
+        tag: number(o, "--tag-bytes", 65536, 1)?,
     })
 }
 
