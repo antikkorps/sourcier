@@ -141,7 +141,7 @@ fn errors() {
     }
     check(
         read(
-            b"<p><p>",
+            b"<p a b><p>",
             None,
             Limits {
                 attributes: 1,
@@ -150,7 +150,7 @@ fn errors() {
             },
         )
         .unwrap(),
-        &["<p><p>"],
+        &["<p a b><p>"],
     );
 }
 

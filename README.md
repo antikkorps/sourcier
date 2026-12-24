@@ -99,10 +99,11 @@ Use `extract_with_charset(html, url, time, limits, Some("latin1"))` for an
 unquoted HTTP label, or `extract` when you have only the bytes.
 `fetch` preserves the final response label in `FetchedPage.charset`.
 `Document.encoding` gives the canonical name and source. The page limit and
-hash cover the original bytes. Tag and passage sizes count decoded UTF-8.
+hash cover the original bytes. Passage sizes count decoded UTF-8.
 
 In Rust, pass the retrieval time as UTC Unix seconds and choose limits
-for your input. All sizes except nesting depth are in bytes.
+for your input. Sizes are in bytes; nesting depth, the attributes of a tag
+and links are counts.
 
 ```rust
 use sourcier::{extract, Limits};
