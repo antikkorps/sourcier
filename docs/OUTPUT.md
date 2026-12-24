@@ -212,9 +212,11 @@ chapter's page, a sentence a page repeats) comes once: the hit is the first
 passage read with that text, and `also` counts the other passages whose
 text is the same byte for byte, on other pages or further down the same
 one. `--hits` then counts texts. With `--same-text all` every passage comes
-on its own line, as `sourcier-find-v1` gave them, each with the same
-`also`; `same_text` in the `search` line says which was asked (`one` or
-`all`). Scores do not depend on it. Only the text is compared: the other
+on its own line, as `sourcier-find-v1` gave them, each with the `also`
+of its text, which the option does not change; `same_text` in the `search` line says which was asked (`one` or
+`all`). Scores do not depend on it. The place shown is the first one read,
+not a better one: a caller that weighs pages against each other, or must
+know every page that holds a text, asks for `all`. Only the text is compared: the other
 places may differ in `preformatted`, as they do in page and offsets.
 `sourcier-find-v1` had neither key. `score` is a
 whole number of billionths: higher is better, and equal scores keep the

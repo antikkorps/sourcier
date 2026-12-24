@@ -1022,7 +1022,11 @@ writing the whole file at each commit holds at that size.
    text have one score, so the first read is the best placed. This is the
    output's business only: the store keeps every page whole, each one
    citable, and no score changes, since every passage still weighs in the
-   weights. `--same-text all` gives every passage as before. The cost is
+   weights. `--same-text all` gives every passage as before. Known limit: the
+   place shown is the first read, whatever the page is worth. A page that
+   copies another's text and is read before it is the one cited, the other
+   being only counted; which page to trust is the caller's to decide, and
+   a caller that decides it asks for every place. The cost is
    one table of the texts when the store is opened, in proportion to it.
 
 The program depends on `indexall`; the library does not.
