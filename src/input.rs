@@ -1,7 +1,7 @@
 use crate::ExtractError;
 
 pub fn validate_limits(limits: crate::Limits) -> Result<(), ExtractError> {
-    if limits.tag == 0
+    if limits.attributes == 0
         || limits.links == 0
         || limits.depth == 0
         || limits.page == 0

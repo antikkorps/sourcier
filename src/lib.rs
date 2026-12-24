@@ -1,4 +1,5 @@
 #![doc = include_str!("../README.md")]
+mod attributes;
 mod encoding;
 mod prescan;
 pub use encoding::{EncodingInfo, EncodingSource};
@@ -24,8 +25,8 @@ pub struct Limits {
     pub passage: usize,
     /// Maximum element depth, counting the HTML root as one and including implicit elements.
     pub depth: usize,
-    /// Maximum bytes in one tag or comment, including delimiters.
-    pub tag: usize,
+    /// Maximum attributes on one tag, counted where each starts.
+    pub attributes: usize,
     /// Text-bearing anchors with href, before destination filtering.
     pub links: usize,
 }
@@ -116,8 +117,8 @@ pub enum ExtractError {
     PageTooLarge,
     /// Element nesting exceeds the depth limit.
     TooDeep,
-    /// A tag or comment exceeds its byte limit.
-    TagTooLong,
+    /// A tag starts more attributes than the limit.
+    TooManyAttributes,
     /// The anchor count or combined URL size exceeded its limit.
     TooManyLinks(LinkLimit),
     /// Empty input or embedded NUL.
@@ -203,7 +204,7 @@ impl std::fmt::Display for ExtractError {
             Self::UrlTooLong => "URL exceeds the byte limit",
             Self::PageTooLarge => "page exceeds the byte limit",
             Self::TooDeep => "element nesting exceeds the depth limit",
-            Self::TagTooLong => "tag or comment exceeds the byte limit",
+            Self::TooManyAttributes => "a tag exceeds the attribute limit",
             Self::TooManyLinks(LinkLimit::Count) => "page exceeds the link count limit",
             Self::TooManyLinks(LinkLimit::UrlBytes) => {
                 "combined link URLs exceed the page byte limit"

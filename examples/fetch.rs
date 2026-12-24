@@ -23,7 +23,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         url: 8192,
         passage: 240,
         depth: 128,
-        tag: 4096,
+        attributes: 4096,
         links: 10000,
     };
     let seconds = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();

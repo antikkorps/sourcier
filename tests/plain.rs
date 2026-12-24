@@ -5,7 +5,7 @@ const LIMITS: Limits = Limits {
     url: 8,
     passage: 100,
     depth: 20,
-    tag: 100,
+    attributes: 100,
     links: 10000,
 };
 
@@ -126,7 +126,13 @@ fn errors() {
         assert_eq!(read(bytes, charset, LIMITS).unwrap_err(), err);
     }
     for (limits, err) in [
-        (Limits { tag: 0, ..LIMITS }, InvalidLimits),
+        (
+            Limits {
+                attributes: 0,
+                ..LIMITS
+            },
+            InvalidLimits,
+        ),
         (Limits { depth: 0, ..LIMITS }, InvalidLimits),
         (Limits { page: 1, ..LIMITS }, PageTooLarge),
         (Limits { url: 2, ..LIMITS }, UrlTooLong),
@@ -135,16 +141,16 @@ fn errors() {
     }
     check(
         read(
-            b"<p><p>",
+            b"<p a b><p>",
             None,
             Limits {
-                tag: 1,
+                attributes: 1,
                 depth: 1,
                 ..LIMITS
             },
         )
         .unwrap(),
-        &["<p><p>"],
+        &["<p a b><p>"],
     );
 }
 

@@ -15,7 +15,7 @@ fn check_limits(input: &str, expected: [usize; 10], allowed: &[(&str, u16)]) {
             e.url,
             e.passage,
             e.depth,
-            e.tag,
+            e.attributes,
             l.redirects,
             l.robots,
             l.addresses,
@@ -38,11 +38,11 @@ fn check_limits(input: &str, expected: [usize; 10], allowed: &[(&str, u16)]) {
 fn options() {
     check_limits(
         "fetch u",
-        [4194304, 8192, 240, 128, 16384, 5, 512000, 64, 65536, 15],
+        [4194304, 8192, 240, 128, 256, 5, 512000, 64, 65536, 15],
         &[("https", 443)],
     );
     check_limits(
-        "fetch --page-bytes 1 --url-bytes 2 --passage-bytes 4 --depth 5 --tag-bytes 6 \
+        "fetch --page-bytes 1 --url-bytes 2 --passage-bytes 4 --depth 5 --tag-attributes 6 \
  --redirects 0 --robots-bytes 512001 --addresses 7 --header-bytes 8 --timeout-seconds 9 \
  --allowed https:443,http:8080 -- u",
         [1, 2, 4, 5, 6, 0, 512001, 7, 8, 9],

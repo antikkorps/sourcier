@@ -54,7 +54,7 @@ Extraction never follows them. See [link rules](docs/OUTPUT.md#links).
 For plain text use `extract_with_kind(bytes, url, time, limits, PageKind::Text, None)`.
 Pass an unquoted charset in place of `None` if known. A byte order mark wins,
 then the charset, then UTF-8. Markup and entities stay literal and the title
-is empty. Depth and tag limits must be positive but do not constrain text.
+is empty. Depth and attribute limits must be positive but do not constrain text.
 
 Every plain text passage is preformatted. CRLF, CR and LF become LF.
 Form feed, vertical tab, U+0085, U+2028 and U+2029 stay inside lines.
@@ -99,10 +99,11 @@ Use `extract_with_charset(html, url, time, limits, Some("latin1"))` for an
 unquoted HTTP label, or `extract` when you have only the bytes.
 `fetch` preserves the final response label in `FetchedPage.charset`.
 `Document.encoding` gives the canonical name and source. The page limit and
-hash cover the original bytes. Tag and passage sizes count decoded UTF-8.
+hash cover the original bytes. Passage sizes count decoded UTF-8.
 
 In Rust, pass the retrieval time as UTC Unix seconds and choose limits
-for your input. All sizes except nesting depth are in bytes.
+for your input. Sizes are in bytes; nesting depth, the attributes of a tag
+and links are counts.
 
 ```rust
 use sourcier::{extract, Limits};
@@ -113,7 +114,7 @@ let limits = Limits {
     url: 8192,
     passage: 240,
     depth: 128,
-    tag: 1024,
+    attributes: 1024,
     links: 10000,
 };
 let doc = extract(html, "https://example.org/article", 1_700_000_000, limits)?;
