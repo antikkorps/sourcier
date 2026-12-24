@@ -1,17 +1,20 @@
-//! What `find` prints: one line for the search, one per passage found.
+//! What `find` prints: one line for the search, one per text found, or per
+//! passage when every place is asked.
 use super::Find;
 use crate::output::Json;
-use indexall::{Found, Match, Scan};
+use indexall::{Counted, Each, Match, Scan};
 use std::io::{self, Write};
 
-const PREFIX: &str = r#"{"schema":"sourcier-find-v1","type":"#;
+const PREFIX: &str = r#"{"schema":"sourcier-find-v2","type":"#;
 
-fn hit(out: &mut impl Write, rank: usize, found: &Found) -> io::Result<()> {
+fn hit(out: &mut impl Write, rank: usize, counted: &Counted) -> io::Result<()> {
+    let found = &counted.found;
     let (page, passage) = (found.page, found.passage);
     write!(
         out,
-        r#"{PREFIX}"hit","rank":{rank},"score":{},"url":{},"title":{},"#,
+        r#"{PREFIX}"hit","rank":{rank},"score":{},"also":{},"url":{},"title":{},"#,
         found.score,
+        counted.also,
         Json(&page.url),
         Json(&page.title)
     )?;
@@ -31,16 +34,20 @@ fn hit(out: &mut impl Write, rank: usize, found: &Found) -> io::Result<()> {
     )
 }
 
-pub fn emit(out: &mut impl Write, f: &Find, scan: &Scan, found: &[Found]) -> io::Result<()> {
+pub fn emit(out: &mut impl Write, f: &Find, scan: &Scan, found: &[Counted]) -> io::Result<()> {
     let pages = scan.pages();
     let passages: usize = pages.iter().map(|p| p.passages.len()).sum();
     let mode = match f.mode {
         Match::Any => "any",
         Match::All => "all",
     };
+    let same = match f.each {
+        Each::Text => "one",
+        Each::Passage => "all",
+    };
     writeln!(
         out,
-        r#"{PREFIX}"search","query":{},"match":"{mode}","pages":{},"passages":{passages},"hits":{}}}"#,
+        r#"{PREFIX}"search","query":{},"match":"{mode}","same_text":"{same}","pages":{},"passages":{passages},"hits":{}}}"#,
         Json(&f.query),
         pages.len(),
         found.len()

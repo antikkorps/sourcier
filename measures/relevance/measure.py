@@ -14,15 +14,16 @@ import sys
 DEPTH = 100  # how far a miss is followed
 
 
-def ask(binary, store, question):
+def ask(binary, store, question, same):
     """The hits for one question; any word of it may match."""
     run = subprocess.run(
-        [binary, "find", question, "--store", store, "--match", "any", "--hits", str(DEPTH)],
+        [binary, "find", question, "--store", store, "--match", "any", "--hits", str(DEPTH), *same],
         capture_output=True, encoding="utf-8", check=False,  # find writes UTF-8 whatever the locale
     )
     if run.returncode != 0:
         raise SystemExit(f"find failed ({run.returncode}) on {question!r}: {run.stderr.strip()}")
-    return [json.loads(line) for line in run.stdout.splitlines()[1:]]
+    # Lines end at "\n" only: a text may hold other line separators as they are.
+    return [json.loads(line) for line in run.stdout.split("\n")[1:] if line]
 
 
 def first(hits, wanted):
@@ -80,10 +81,12 @@ def main():
     parser.add_argument("--bin", required=True)
     parser.add_argument("--store", action="append", required=True, metavar="PREFIX=DIR")
     parser.add_argument("--out", help="write one JSON line per question here")
+    parser.add_argument("--same-text", choices=["one", "all"], help="passed to find (since #64)")
     args = parser.parse_args()
     stores = dict(pair.split("=", 1) for pair in args.store)
     questions = [json.loads(line) for line in open(args.questions, encoding="utf-8")]
-    results = [judge(q, ask(args.bin, stores[q["id"].split("-")[0]], q["question"])) for q in questions]
+    same = ["--same-text", args.same_text] if args.same_text else []
+    results = [judge(q, ask(args.bin, stores[q["id"].split("-")[0]], q["question"], same)) for q in questions]
     if args.out:
         with open(args.out, "w", encoding="utf-8") as out:
             out.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in results)

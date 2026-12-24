@@ -66,6 +66,14 @@ fn usage_errors() {
         ("fetch u --store d", "--store is only valid for find".into()),
         ("extract f --hits 2", "--hits is only valid for find".into()),
         (
+            "extract f --same-text all",
+            "--same-text is only valid for find".into(),
+        ),
+        (
+            "find q --store d --same-text some",
+            "--same-text must be one or all".into(),
+        ),
+        (
             "extract f --redirects 2",
             "--redirects is only valid for fetch".into(),
         ),

@@ -4,6 +4,14 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- `find` gives one hit per distinct text: a text the store holds several
+  times (the same section on several pages, a sentence a page repeats)
+  comes once, at the first passage read, with `also`, the number of other
+  passages that hold it. `--hits` counts texts. `--same-text all` gives
+  every passage as before. The output schema becomes `sourcier-find-v2`
+  (`same_text` in the search line, `also` in each hit); scores are
+  unchanged. `indexall` gains `Scan::search_texts`, `Each` and `Counted`.
+
 - A tag is refused for its number of attributes, no longer for its length:
   `--tag-attributes` (256) replaces `--tag-bytes`, `Limits::attributes`
   replaces `Limits::tag`, and the error is `TooManyAttributes`. A page whose
@@ -20,8 +28,8 @@ What a user or contributor would notice, newest first.
 
 - A third command, `sourcier find QUERY --store DIR [--from URL]`: reads
 pages from a starting URL into a store, then returns the best passages for
-the query with the page each was read on, as JSON Lines in a new schema,
-`sourcier-find-v1`. See [the output document](docs/OUTPUT.md#finding-passages).
+the query with the page each was read on, as JSON Lines in a new schema
+(`sourcier-find-v1` at first, `sourcier-find-v2` since the entry above). See [the output document](docs/OUTPUT.md#finding-passages).
 The message for an unknown command now names the three. `Explorer::hops`
 lists the page addresses the last step went through.
 

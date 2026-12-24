@@ -2,6 +2,7 @@ use super::args::{Command, command};
 mod chains;
 mod no_text;
 mod reading;
+mod same;
 mod stale;
 mod store;
 mod usage;

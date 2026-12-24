@@ -19,11 +19,11 @@ fn pages_are_read_then_the_query_is_asked() {
     assert_eq!(
         ran.out,
         concat!(
-            r#"{"schema":"sourcier-find-v1","type":"search","query":"founded 1432","match":"any","pages":3,"passages":5,"hits":2}"#,
+            r#"{"schema":"sourcier-find-v2","type":"search","query":"founded 1432","match":"any","same_text":"one","pages":3,"passages":5,"hits":2}"#,
             "\n",
-            r#"{"schema":"sourcier-find-v1","type":"hit","rank":1,"score":1694571732,"url":"https://a.test/varnelle","title":"Varnelle","retrieved_at":7,"page_sha256":"32aea0ab7ace7b649b958fca6501cf370c2d430fc66aa988359d3acc5d7b58bd","start":0,"end":42,"preformatted":false,"text":"Varnelle was founded in 1432 on the river."}"#,
+            r#"{"schema":"sourcier-find-v2","type":"hit","rank":1,"score":1694571732,"also":0,"url":"https://a.test/varnelle","title":"Varnelle","retrieved_at":7,"page_sha256":"32aea0ab7ace7b649b958fca6501cf370c2d430fc66aa988359d3acc5d7b58bd","start":0,"end":42,"preformatted":false,"text":"Varnelle was founded in 1432 on the river."}"#,
             "\n",
-            r#"{"schema":"sourcier-find-v1","type":"hit","rank":2,"score":705036387,"url":"https://a.test/brask","title":"Brask","retrieved_at":7,"page_sha256":"edd8c2ebbf41db12acce7d67782e7c3ae0ef6c06f9af103fd32528d3381f8565","start":0,"end":35,"preformatted":false,"text":"Brask is a village founded in 1701."}"#,
+            r#"{"schema":"sourcier-find-v2","type":"hit","rank":2,"score":705036387,"also":0,"url":"https://a.test/brask","title":"Brask","retrieved_at":7,"page_sha256":"edd8c2ebbf41db12acce7d67782e7c3ae0ef6c06f9af103fd32528d3381f8565","start":0,"end":35,"preformatted":false,"text":"Brask is a village founded in 1701."}"#,
             "\n",
         )
     );
@@ -43,7 +43,7 @@ fn match_all_and_hits_bound_what_is_returned() {
     let all = find("find|founded 1432|--match|all", &dir, None);
     assert!(
         all.out
-            .contains(r#""match":"all","pages":3,"passages":5,"hits":1}"#)
+            .contains(r#""match":"all","same_text":"one","pages":3,"passages":5,"hits":1}"#)
     );
     assert_eq!(all.out.lines().count(), 2);
     let one = find("find|founded|--hits|1", &dir, None);

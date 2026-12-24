@@ -36,8 +36,8 @@ fn a_store_is_asked_and_the_lines_are_these() {
         String::from_utf8(out.stdout).unwrap(),
         format!(
             "{}\n{}{}{}\n",
-            r#"{"schema":"sourcier-find-v1","type":"search","query":"Comet?","match":"any","pages":1,"passages":2,"hits":1}"#,
-            r#"{"schema":"sourcier-find-v1","type":"hit","rank":1,"score":953077374,"url":"https://a.test/comet","title":"A \"comet\"","retrieved_at":-3,"page_sha256":""#,
+            r#"{"schema":"sourcier-find-v2","type":"search","query":"Comet?","match":"any","same_text":"one","pages":1,"passages":2,"hits":1}"#,
+            r#"{"schema":"sourcier-find-v2","type":"hit","rank":1,"score":953077374,"also":0,"url":"https://a.test/comet","title":"A \"comet\"","retrieved_at":-3,"page_sha256":""#,
             "ab".repeat(32),
             r#"","start":0,"end":15,"preformatted":false,"text":"comet comet sun"}"#
         )

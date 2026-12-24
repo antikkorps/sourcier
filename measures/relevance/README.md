@@ -36,8 +36,18 @@ miss.
 
 ```
 python3 measure.py questions.jsonl --bin target/debug/sourcier \
-  --store uk=STORE_UK --store cc=STORE_CC --store sp=STORE_SP --out results.jsonl
+  --store uk=STORE_UK --store cc=STORE_CC --store sp=STORE_SP \
+  --same-text all --out results.jsonl
+python3 measure.py questions.jsonl --bin target/debug/sourcier \
+  --store uk=STORE_UK --store cc=STORE_CC --store sp=STORE_SP \
+  --out results-one-per-text.jsonl
 ```
+
+Since #64 `find` gives one hit per distinct text: `results.jsonl` is the
+measure before it, which `--same-text all` reproduces byte for byte, and
+`results-one-per-text.jsonl` the measure with the default. With one hit
+per text a page that changed is only seen as stale when it is the place
+shown: the other places of a text are no longer among the hits.
 
 ## Calibration of the program, before the measure
 

@@ -7,7 +7,7 @@ mod read;
 mod tests;
 
 use crate::Failure;
-use indexall::{Error, Match, Query, Scan, Settings};
+use indexall::{Each, Error, Match, Query, Scan, Settings};
 use sourcier::{ExploreTransport, FetchLimits, NetError};
 use std::{io::Write, path::PathBuf, time::Duration};
 
@@ -18,6 +18,7 @@ pub struct Find {
     pub pages: usize,
     pub hits: usize,
     pub mode: Match,
+    pub each: Each,
     pub time: Option<i64>,
     pub limits: FetchLimits,
     pub timeout: Duration,
@@ -75,6 +76,8 @@ pub fn run<T: ExploreTransport<Error = NetError>>(
     if scan.accents() != settings.accents {
         return Err(store(Error::AccentsDiffer));
     }
-    let found = scan.search(&f.query, f.mode, f.hits).map_err(asked)?;
+    let found = scan
+        .search_texts(&f.query, f.mode, f.hits, f.each)
+        .map_err(asked)?;
     output::emit(out, &f, &scan, &found).map_err(crate::written)
 }
