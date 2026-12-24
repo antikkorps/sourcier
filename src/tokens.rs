@@ -1,5 +1,6 @@
 use crate::{
     ExtractError, Limits,
+    attributes::Reader,
     tree::{Node, Tree},
 };
 use html5ever::{
@@ -39,7 +40,7 @@ impl TokenSink for Monitor {
 }
 
 // Batch ordinary text. While markup is possible, advance just one scalar so
-// neither a quoted '>' nor a very long tag can bypass the byte budget.
+// each attribute is counted as it starts, before the parser pays for it.
 fn piece(bytes: &[u8], pending: usize) -> Result<&str, ExtractError> {
     let len = if pending == 0 && bytes[0] != b'<' {
         bytes.iter().position(|&b| b == b'<').unwrap_or(bytes.len())
@@ -61,7 +62,6 @@ fn feed(
     queue: &BufferQueue,
     part: &str,
     pending: usize,
-    limit: usize,
 ) -> Result<usize, ExtractError> {
     queue.push_back(part.into());
     while !matches!(parser.feed(queue), TokenizerResult::Done) {}
@@ -73,11 +73,20 @@ fn feed(
         // A '<' can flush earlier text and begin the next tag in the same step.
         return Ok(usize::from(part == "<"));
     }
-    let count = pending + part.len();
-    if count > limit {
-        return Err(ExtractError::TagTooLong);
+    Ok(if complete { 0 } else { pending + part.len() })
+}
+
+/// The reader of the tag being fed, after `part`: a new one at the `<` that
+/// opens markup, none once the parser has reported the tag or text.
+fn follow(reader: Option<Reader>, part: &str, was: usize, pending: usize) -> Option<Reader> {
+    match (was, pending) {
+        (_, 0) => None,
+        (0, _) => Some(Reader::default()),
+        _ => reader.map(|mut r| {
+            part.chars().for_each(|ch| r.read(ch));
+            r
+        }),
     }
-    Ok(if complete { 0 } else { count })
 }
 
 pub fn parse(
@@ -98,11 +107,16 @@ pub fn parse(
         },
     );
     let queue = BufferQueue::default();
-    let mut pending = 0;
+    let (mut pending, mut reader) = (0, None);
     crate::encoding::decode(bytes, codec, |mut bytes| {
         while !bytes.is_empty() {
             let part = piece(bytes, pending)?;
-            pending = feed(&parser, &queue, part, pending, limits.tag)?;
+            let was = pending;
+            pending = feed(&parser, &queue, part, was)?;
+            reader = follow(reader.take(), part, was, pending);
+            if reader.as_ref().is_some_and(|r| r.count > limits.attributes) {
+                return Err(ExtractError::TooManyAttributes);
+            }
             bytes = &bytes[part.len()..];
         }
         Ok(())
@@ -120,7 +134,7 @@ fn line_ends_cost_one_text_node_like_letters() {
             url: 64,
             passage: 256,
             depth: 64,
-            tag: 1024,
+            attributes: 1024,
             links: 100,
         };
         let nodes = parse(html.as_bytes(), limits, encoding_rs::UTF_8).unwrap();

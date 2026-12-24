@@ -100,7 +100,7 @@ fn sources() {
                 url: 1,
                 passage: 4,
                 depth: 8,
-                tag: 8,
+                attributes: 8,
                 links: 10000,
             },
         )

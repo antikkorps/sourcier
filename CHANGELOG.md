@@ -4,6 +4,13 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- A tag is refused for its number of attributes, no longer for its length:
+  `--tag-attributes` (256) replaces `--tag-bytes`, `Limits::attributes`
+  replaces `Limits::tag`, and the error is `TooManyAttributes`. A page whose
+  tag holds a long drawing or a form's state is now read (senat.fr was
+  refused), a comment of any length too; a page written to be slow costs
+  less than before.
+
 - Participation is by invitation for now: issues, pull requests and comments
   are open to collaborators only (see CONTRIBUTING).
 

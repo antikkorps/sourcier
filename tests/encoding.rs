@@ -4,7 +4,7 @@ const L: Limits = Limits {
     url: 8,
     depth: 20,
     passage: 4,
-    tag: 128,
+    attributes: 128,
     links: 10000,
 };
 fn read(b: &[u8]) -> Document {
@@ -139,27 +139,26 @@ fn headers() {
 #[test]
 fn expansion() {
     let b = include_bytes!("pages/stretch.html");
-    let run = |page, tag, depth| {
+    let run = |page, attributes, depth| {
         extract_with_charset(
             b,
             "u",
             0,
             Limits {
                 page,
-                tag,
+                attributes,
                 depth,
                 ..L
             },
             Some("latin1"),
         )
     };
-    assert_eq!(run(b.len(), 11, 3).unwrap().extracted_text, "€€");
+    assert_eq!(run(b.len(), 1, 3).unwrap().extracted_text, "€€");
     assert_eq!(
-        run(b.len() - 1, 11, 3).unwrap_err(),
+        run(b.len() - 1, 1, 3).unwrap_err(),
         ExtractError::PageTooLarge
     );
-    assert_eq!(run(b.len(), 10, 3).unwrap_err(), ExtractError::TagTooLong);
-    assert_eq!(run(b.len(), 11, 2).unwrap_err(), ExtractError::TooDeep);
+    assert_eq!(run(b.len(), 1, 2).unwrap_err(), ExtractError::TooDeep);
 }
 #[test]
 fn streaming() {
@@ -171,10 +170,11 @@ fn streaming() {
     b.push(27);
     assert_eq!(run(&b).unwrap_err(), ExtractError::InvalidByteSequence);
     let mut tag = vec![b'a'; 4050];
-    tag.extend(b"<div ");
-    tag.extend([b'b'; 128]);
+    // One attribute over the limit, refused before the broken end is reached.
+    tag.extend(b"<div");
+    tag.extend(b" b".repeat(L.attributes + 1));
     tag.extend(b">\x1b");
-    assert_eq!(run(&tag).unwrap_err(), ExtractError::TagTooLong);
+    assert_eq!(run(&tag).unwrap_err(), ExtractError::TooManyAttributes);
 }
 #[test]
 fn declarations() {

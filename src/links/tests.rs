@@ -12,7 +12,7 @@ fn stops_resolving_at_the_first_overflow() {
         url: 128,
         passage: 4,
         depth: 4,
-        tag: 128,
+        attributes: 128,
         links: 3,
     };
     let mut resolved = (0..3).map(|_| {

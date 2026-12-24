@@ -13,7 +13,7 @@ const LIMITS: Limits = Limits {
     url: 8192,
     passage: 240,
     depth: 128,
-    tag: 1024,
+    attributes: 1024,
     links: 10000,
 };
 

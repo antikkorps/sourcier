@@ -47,7 +47,7 @@ fn every_fixture_obeys_byte_bounds() {
                 url: 6,
                 passage,
                 depth: 64,
-                tag: 1024,
+                attributes: 1024,
                 links: 10000,
             };
             let result = extract(&bytes, "source", 0, limits);
@@ -66,7 +66,7 @@ fn whitespace_only_pre_between_prose_blocks() {
         url: 8,
         passage: 8,
         depth: 10,
-        tag: 64,
+        attributes: 64,
         links: 10000,
     };
     let doc = extract(b"<p>one</p><pre>&nbsp;</pre><p>two</p>", "url", 0, limits).unwrap();
