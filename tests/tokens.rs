@@ -101,6 +101,22 @@ fn a_long_value_is_one_attribute() {
 fn a_long_comment_is_read_through() {
     let page = format!("<p>a</p><!-- {} --><p>b</p>", "x y ".repeat(20000));
     assert_eq!(wide(page, 1).unwrap().extracted_text, "a\nb");
+    // What would start or quote an attribute in a tag does nothing here.
+    let page = format!("<p>a</p><!-- {} --><p>b</p>", "x=1 y='2 \"z ".repeat(2000));
+    assert_eq!(wide(page, 1).unwrap().extracted_text, "a\nb");
+}
+
+#[test]
+fn an_unescaped_less_than_sign_before_a_letter_opens_a_tag_in_prose() {
+    // The standard reads `<b` as a tag: the words up to the next `>` are its
+    // attributes, lost to the text under the limit and refused over it.
+    let prose = |n: usize| format!("<p>if a<b then{}</p>", " w".repeat(n));
+    // `then`, the words, and the `p` of the end tag that closes it.
+    assert_eq!(wide(prose(2), 4).unwrap().extracted_text, "if a");
+    let read = wide(prose(3), 4);
+    assert_eq!(read.unwrap_err(), ExtractError::TooManyAttributes);
+    let spaced = format!("<p>if a < b then{}</p>", " w".repeat(3));
+    assert!(wide(spaced, 1).unwrap().extracted_text.ends_with("w w w"));
 }
 
 #[test]

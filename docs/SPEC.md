@@ -123,7 +123,10 @@ passages, in the order of the page.
    parser reports nothing until a tag ends, the attributes are counted
    beside it, where each starts, an attribute named twice counting twice;
    the count decides only this refusal, never what the text is. Text,
-   however long, is not a tag and is never refused by this limit. An empty page, or
+   however long, is not a tag and is never refused by this limit. A `<`
+   followed by a letter does open a tag wherever it stands, as the standard
+   says: left unescaped in prose (`a<b`), the words up to the next `>` are
+   its attributes, and over the limit the page is refused. An empty page, or
    one holding a NUL byte, is an error. Valid UTF-8 with no tag at all is
    read as body text.
 8. **Malformed HTML.** Unclosed tags and stray closing tags do not make the

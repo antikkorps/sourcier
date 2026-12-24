@@ -141,7 +141,7 @@ removal, once per occurrence. Skipped URLs contribute nothing. An exact
 fit succeeds. The first overflow stops resolution and fails the page
 with exit 3 and empty stdout. The error names the limit exceeded.
 
-Depth, tag and link limits must be valid even for text, where they do not apply.
+Depth, attribute and link limits must be valid even for text, where they do not apply.
 The following options apply to `fetch`, and to the reading of `find`.
 
 | Option | Default | Meaning and source |
