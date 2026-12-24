@@ -101,3 +101,34 @@ question is found when it happens to use a word of the text. Staleness is
 only seen on a page that comes back among the hundred hits; the measure
 here ran on the stores the questions were written from, where no page can
 have changed.
+
+## After one hit per distinct text (#64)
+
+The same 45 questions on the same three stores, with `find` giving one hit
+per distinct text. Predictions were written on the issue before the code;
+results are in `results-one-per-text.jsonl`.
+
+| Site | Passage in the first 3, before → after | In the first 10 | Repeats in ten (median) |
+|---|---|---|---|
+| legislation.gov.uk | 7 → 8 | 7 → 8 | 7 and 6 → 0 |
+| conseil-constitutionnel.fr | 9 → 9 | 10 → 10 | 0.5 and 1 → 0 |
+| service-public.gouv.fr | 5 → 6 | 8 → 10 | 4.5 and 3 → 0 |
+
+| # | Prediction | Result |
+|---|---|---|
+| 1 | No question has a worse passage rank | holds: none, and no page rank is worse |
+| 2 | Repeats in the first ten are 0 for every question | holds |
+| 3 | First 10: 8, 10 and 10; first 3: 8, 9 and 6 | holds |
+| 4 | uk-07 17 → 2, uk-12 36 → 14, uk-15 47 → 20, sp-02 12 → 7, sp-04 65 → 9, sp-05 4 → 2, sp-09 8 → 6, sp-10 26 → 16 | holds, each rank |
+| 5 | Of the 14 not found in the first 100, at most 2 enter the first ten | holds: none; five enter the first 100 (cc-09 80, cc-11 95, cc-15 81, sp-14 55, sp-15 46) |
+| 6 | `--same-text all` reproduces the recorded results line for line | holds: the file is identical byte for byte |
+
+The nine questions still outside the first hundred, and the plain questions
+in general (3 of 21 in the first three), are the ranking's business (#65).
+
+Cost, on the three stores (14,976, 17,799 and 41,281 passages), release
+build, five runs each: the time of one query is unchanged within its noise
+(0.02 to 0.04 s, 0.02 to 0.03 s, 0.07 to 0.08 s; before: 0.02 to 0.03 s,
+0.02 s, 0.06 to 0.09 s); peak memory goes from 9.0 to 9.8 MB, 8.5 to 8.9 MB
+and 16.4 to 17.6 MB, in proportion to the store.
+
