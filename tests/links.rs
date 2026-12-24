@@ -5,7 +5,7 @@ const L: Limits = Limits {
     url: 256,
     passage: 4,
     depth: 128,
-    tag: 16384,
+    attributes: 16384,
     links: 10000,
 };
 fn read(s: &str) -> Document {

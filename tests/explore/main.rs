@@ -11,7 +11,7 @@ fn opts() -> ExploreOptions {
                 url: 8192,
                 passage: 512,
                 depth: 64,
-                tag: 16384,
+                attributes: 16384,
                 links: 12000,
             },
             5,

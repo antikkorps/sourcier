@@ -8,7 +8,7 @@ fn document(bytes: &[u8]) -> Document {
         Limits {
             page: 1024,
             depth: 64,
-            tag: 1024,
+            attributes: 1024,
             links: 10000,
             url: 6,
             passage: 32,

@@ -12,7 +12,7 @@ fn limits() -> FetchLimits {
             url: 256,
             passage: 40,
             depth: 20,
-            tag: 80,
+            attributes: 80,
             links: 10000,
         },
         2,

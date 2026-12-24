@@ -34,7 +34,7 @@ fn reconstruct_every_page() {
         url: 8192,
         passage: 4,
         depth: 128,
-        tag: 16384,
+        attributes: 16384,
         links: 10000,
     };
     for entry in fs::read_dir("tests/pages").unwrap() {

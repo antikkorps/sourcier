@@ -54,7 +54,7 @@ Extraction never follows them. See [link rules](docs/OUTPUT.md#links).
 For plain text use `extract_with_kind(bytes, url, time, limits, PageKind::Text, None)`.
 Pass an unquoted charset in place of `None` if known. A byte order mark wins,
 then the charset, then UTF-8. Markup and entities stay literal and the title
-is empty. Depth and tag limits must be positive but do not constrain text.
+is empty. Depth and attribute limits must be positive but do not constrain text.
 
 Every plain text passage is preformatted. CRLF, CR and LF become LF.
 Form feed, vertical tab, U+0085, U+2028 and U+2029 stay inside lines.
@@ -113,7 +113,7 @@ let limits = Limits {
     url: 8192,
     passage: 240,
     depth: 128,
-    tag: 1024,
+    attributes: 1024,
     links: 10000,
 };
 let doc = extract(html, "https://example.org/article", 1_700_000_000, limits)?;

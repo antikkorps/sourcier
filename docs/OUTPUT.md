@@ -129,7 +129,7 @@ No settings come from configuration files or environment variables.
 | `--url-bytes` | 8192 | URL length, from the fetch example |
 | `--passage-bytes` | 240 | UTF-8 length, at least 4, from the fetch example |
 | `--depth` | 128 | HTML element nesting including implicit elements, from the fetch example |
-| `--tag-bytes` | 16384 | One decoded tag or comment. The spec's 15-page check found two failures at 4096 and none at 16384. |
+| `--tag-attributes` | 256 | Attributes of one tag, counted where each starts. Of twenty home pages read on 2026-12-24 the largest count is 15. A page of 4 MB made of tags of 256 attributes reads in 0.6 s; the length of a tag is bounded by the page only. |
 | `--links` | 10000 | Text-bearing anchors with href, before filtering, including duplicates. |
 
 The default accommodates the largest of the 2,500, 5,000 and 10,000-entry

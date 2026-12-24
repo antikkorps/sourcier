@@ -6,7 +6,7 @@ fn read(bytes: &[u8], passage: usize) -> Document {
         url: 6,
         passage,
         depth: 64,
-        tag: 1024,
+        attributes: 1024,
         links: 10000,
     };
     extract(bytes, "source", 0, limits).unwrap()

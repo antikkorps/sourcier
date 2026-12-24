@@ -11,7 +11,7 @@ fn read(html: &str, url: &str) -> Document {
         url: 64,
         passage: 40,
         depth: 64,
-        tag: 1024,
+        attributes: 1024,
         links: 100,
     };
     extract(html.as_bytes(), url, 1_700_000_000, limits).unwrap()

@@ -22,7 +22,7 @@ pub(super) type Usage<T> = Result<T, String>;
 fn option(cmd: &str, key: &str) -> Usage<()> {
     let required = match key {
         "--time" | "--page-bytes" | "--url-bytes" | "--passage-bytes" | "--depth"
-        | "--tag-bytes" | "--links" => return Ok(()),
+        | "--tag-attributes" | "--links" => return Ok(()),
         "--url" | "--kind" => "extract",
         // What reads the network: `find` reads it too, when given `--from`.
         "--redirects" | "--robots-bytes" | "--addresses" | "--header-bytes" | "--allowed"
@@ -143,7 +143,7 @@ pub(super) fn limits(o: &mut Options) -> Usage<Limits> {
         passage: number(o, "--passage-bytes", 240, 4)?,
         depth: number(o, "--depth", 128, 1)?,
         links: number(o, "--links", 10000, 1)?,
-        tag: number(o, "--tag-bytes", 16384, 1)?,
+        attributes: number(o, "--tag-attributes", 512, 1)?,
     })
 }
 

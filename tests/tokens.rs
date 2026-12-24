@@ -1,12 +1,12 @@
 use sourcier::*;
 
-fn parse(page: &[u8], tag: usize) -> Result<Document, ExtractError> {
+fn parse(page: &[u8], attributes: usize) -> Result<Document, ExtractError> {
     extract(
         page,
         "source",
         0,
         Limits {
-            tag,
+            attributes,
             links: 10000,
             depth: 64,
             page: 1024,
@@ -18,24 +18,72 @@ fn parse(page: &[u8], tag: usize) -> Result<Document, ExtractError> {
 
 #[test]
 fn quoted_delimiters() {
+    // Three attributes, each value a quoted '>' or a letter.
     let page = include_bytes!("pages/quoted.html");
-    let size = page.len() - 2;
-    assert_eq!(parse(page, size).unwrap().extracted_text, "ok");
-    assert_eq!(parse(page, size - 1).unwrap_err(), ExtractError::TagTooLong);
+    assert_eq!(parse(page, 3).unwrap().extracted_text, "ok");
+    assert_eq!(parse(page, 2).unwrap_err(), ExtractError::TooManyAttributes);
 }
 
 #[test]
-fn comments() {
-    let page = include_bytes!("pages/comment.html");
-    assert_eq!(parse(page, 10).unwrap().extracted_text, "ok");
-    assert_eq!(parse(page, 9).unwrap_err(), ExtractError::TagTooLong);
+fn comments_and_end_tags_start_no_attribute() {
+    for page in [
+        &include_bytes!("pages/comment.html")[..],
+        include_bytes!("pages/strays.html"),
+    ] {
+        assert_eq!(parse(page, 1).unwrap().extracted_text, "ok");
+    }
+}
+
+fn wide(page: String, attributes: usize) -> Result<Document, ExtractError> {
+    let limits = Limits {
+        attributes,
+        links: 10000,
+        depth: 64,
+        page: page.len(),
+        url: 6,
+        passage: 64,
+    };
+    extract(page.as_bytes(), "source", 0, limits)
 }
 
 #[test]
-fn ignored_end_tags() {
-    let page = include_bytes!("pages/strays.html");
-    assert_eq!(parse(page, 8).unwrap().extracted_text, "ok");
-    assert_eq!(parse(page, 7).unwrap_err(), ExtractError::TagTooLong);
+fn a_long_value_is_one_attribute() {
+    // A drawing or a form's state: long, full of spaces and signs, no text.
+    let value = "M 0 0 L 1 1 > / = ' ".repeat(4000);
+    let page = format!("<p><svg><path d=\"{value}\"></path></svg>ok</p>");
+    assert_eq!(wide(page, 1).unwrap().extracted_text, "ok");
+}
+
+#[test]
+fn a_long_comment_is_read_through() {
+    let page = format!("<p>a</p><!-- {} --><p>b</p>", "x y ".repeat(20000));
+    assert_eq!(wide(page, 1).unwrap().extracted_text, "a\nb");
+}
+
+#[test]
+fn a_tag_is_refused_at_the_attribute_over_the_limit() {
+    let tag = |n: usize| {
+        let names: String = (0..n).map(|i| format!(" a{i}")).collect();
+        format!("<p{names}>ok")
+    };
+    assert_eq!(wide(tag(40), 40).unwrap().extracted_text, "ok");
+    assert_eq!(
+        wide(tag(41), 40).unwrap_err(),
+        ExtractError::TooManyAttributes
+    );
+}
+
+#[test]
+fn a_less_than_sign_in_a_script_opens_no_tag() {
+    // Code between `<` and the next `>` is words and spaces, not attributes.
+    let code = "if (a<b) { c = d + e; f = g; h = i; j = k; } l = m>n;";
+    let page = format!("<p>ok</p><script>{code}</script>");
+    assert_eq!(wide(page, 2).unwrap().extracted_text, "ok");
+    // The same characters in the body do open a tag, `b)`, and are counted.
+    assert_eq!(
+        wide(format!("<p>ok</p>{code}"), 2).unwrap_err(),
+        ExtractError::TooManyAttributes
+    );
 }
 
 #[test]
@@ -49,6 +97,6 @@ fn long_text() {
 fn oversized_before_invalid_tail() {
     assert_eq!(
         parse(include_bytes!("pages/attribute-tail.html"), 12).unwrap_err(),
-        ExtractError::TagTooLong
+        ExtractError::TooManyAttributes
     );
 }

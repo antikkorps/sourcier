@@ -63,8 +63,8 @@ passages, in the order of the page.
 ### Input, more precisely
 
 - Sizes are counted in bytes. The caller gives five limits: the page, the
-  URL, a passage, the depth of nesting of elements, and a single tag or
-  comment. Depth counts elements as the parser builds them, the ones it adds
+  URL, a passage, the depth of nesting of elements, and the number of
+  attributes of a single tag. Depth counts elements as the parser builds them, the ones it adds
   itself included: `html` is at depth 1, so a paragraph directly in the body
   is at depth 3. A limit of zero, or a
   passage limit under 4 bytes (the longest character), is an error.
@@ -115,12 +115,15 @@ passages, in the order of the page.
 7. **Limits.** A page or a URL over its limit is an error, and each error
    is told apart from the others by the error returned. A page whose
    elements nest deeper than the depth limit is an error, returned without
-   reading the rest of the page. A single tag or comment longer than its
-   limit is an error too, for the same reason: a tag holding thousands of
-   attributes costs the square of their number to read. Since only the
-   parser knows where a tag ends, the length may be measured as the bytes
-   handed to the parser while it reports nothing back; text, however long,
-   is not a tag and is never refused by this limit. An empty page, or
+   reading the rest of the page. A tag with more attributes than its limit
+   is an error too, for the same reason: a tag costs the square of the
+   number of its attributes to read. Its length is not what costs: a tag
+   or a comment of any length within the page limit is read (a drawing or
+   a form's state can fill tens of kilobytes of one attribute). Since the
+   parser reports nothing until a tag ends, the attributes are counted
+   beside it, where each starts, an attribute named twice counting twice;
+   the count decides only this refusal, never what the text is. Text,
+   however long, is not a tag and is never refused by this limit. An empty page, or
    one holding a NUL byte, is an error. Valid UTF-8 with no tag at all is
    read as body text.
 8. **Malformed HTML.** Unclosed tags and stray closing tags do not make the
@@ -544,7 +547,7 @@ page that declares nothing and is not valid UTF-8 is an error, as today.
    name in the standard, and what decided it (mark, header, `meta`, XML
    declaration or default).
 6. **Bounded.** The page limit counts the bytes received. Decoding can
-   grow them up to three times, which the documentation of the limit says, and the tag, passage and depth
+   grow them up to three times, which the documentation of the limit says, and the attribute, passage and depth
    limits apply to the decoded text. The time stays in proportion to the
    size of the page.
 7. **Fetching.** Stage 2a no longer refuses a `charset` other than UTF-8 in
@@ -633,7 +636,7 @@ A page served as `text/plain` gives passages too.
    and are split by the rules of "Preformatted text". The title is empty.
 5. **Limits and errors.** The page limit, a NUL character and an empty page
    as in stage 1. A text of only blank lines gives no passage and no
-   error. A zero limit is invalid whatever the kind; the depth and tag
+   error. A zero limit is invalid whatever the kind; the depth and attribute
    limits are not applied to a text.
 6. **The kind is reported.** The document says whether it was read as HTML
    or as text. Without a `Content-Type` (a caller that has only bytes), the
@@ -682,9 +685,9 @@ written in any language: this is how another tool takes them in.
    with code 1 without adding an error message.
 5. **Limits.** Every limit of the library has an option and a default
    written in `docs/OUTPUT.md`; the defaults are the ones real pages
-   pass: of fifteen documentation and reference pages read on 2026-12-22, a
-   tag limit of 4,096 bytes refused two and 16,384 let all through, so the
-   default tag limit is 16,384. No option turns a rule off: no way to skip `robots.txt`, the
+   pass: of twenty home pages of legal and public sites read on 2026-12-24,
+   the tag with the most attributes has 15, and the default limit is 256
+   attributes a tag. No option turns a rule off: no way to skip `robots.txt`, the
    address check or the certificate check.
 6. **Nothing else.** No configuration file, no environment variable read,
    no colour, no progress display.
