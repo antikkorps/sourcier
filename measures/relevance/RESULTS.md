@@ -54,20 +54,26 @@ passage, which comes at rank 10 behind passages holding `n'ai pas été`;
 `garder` and `retraité` are in the passage, at rank 9 behind `faut-il` and
 `une fois`.
 
-**The passage is cut in two** (1, plain): the definition of personal data
-is stored without the term it defines; `“Personal data”` and `means any
-information relating to an identified or identifiable living individual`
-are two passages, and a question with the words `personal data` cannot
-reach the second.
-
-**A shorter line with the same words comes first** (3, close; cause not in
-the list of the protocol): a heading or a line of a list, made of the
+**A shorter line with the same words comes first** (3 close, 1 plain; cause
+not in the list of the protocol): a heading or a line of a list, made of the
 question's words and nothing else, outranks the sentence that answers.
 `Quel est le montant du prêt ?` comes before the amount of the stamp
 (rank 12); the title of the page, then every sentence of the page's
 furniture that quotes the title, come before the sentence saying what the
 service is (rank 65); a provision of 18 words holding the same list of
-words comes before the definition of 33 words (rank 17).
+words comes before the definition of 33 words (rank 17). The plain one is
+`What counts as personal data?`: the definition holds `personal data` once,
+as do many passages of the Act (`Regulation 13 (personal data) is amended
+as follows.`). Of the first hundred hits, 97 hold the two words, 90 are
+shorter than the definition, and they are 33 different texts.
+
+Corrected on 2026-12-24: this last question was first filed under a cause
+of its own, "the passage is cut in two", the definition being said to be
+stored without the term it defines. That was wrong. The passage is whole in
+the store (`(2)“Personal data” means any information relating to…`) and a
+query with the words of the definition finds it at rank 1; the cut was an
+artefact of the way the store's text was read by hand when the questions
+were written. No figure of the table changes.
 
 **The same text repeated fills the first ranks** (1 close, and it worsens
 the others): a sentence present three times on the page takes ranks 1 to
