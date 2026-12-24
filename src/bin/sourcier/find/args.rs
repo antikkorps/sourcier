@@ -1,7 +1,7 @@
 //! The arguments of `find`: a query, a store, and what to read first.
 use super::Find;
 use crate::args::{self, Args, Usage};
-use indexall::Match;
+use indexall::{Each, Match};
 use sourcier::FetchLimits;
 use std::{ffi::OsString, time::Duration};
 
@@ -39,6 +39,11 @@ fn find(rest: impl Iterator<Item = OsString>) -> Usage<Find> {
         Some("all") => Match::All,
         _ => return Err("--match must be any or all".into()),
     };
+    let each = match o.remove("--same-text").as_deref() {
+        None | Some("one") => Each::Text,
+        Some("all") => Each::Passage,
+        _ => return Err("--same-text must be one or all".into()),
+    };
     let hits = args::number(&mut o, "--hits", 10, 1)?;
     if hits > HITS {
         return Err(format!("--hits must be an integer from 1 to {HITS}"));
@@ -54,6 +59,7 @@ fn find(rest: impl Iterator<Item = OsString>) -> Usage<Find> {
         pages: args::number(&mut o, "--pages", 20, 1)?,
         hits,
         mode,
+        each,
         time,
         limits,
         timeout,

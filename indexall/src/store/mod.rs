@@ -10,7 +10,7 @@ mod scan;
 mod tests;
 mod writer;
 
-pub use scan::{Found, Scan};
+pub use scan::{Counted, Each, Found, Scan};
 pub use writer::Writer;
 
 /// A page as it was read, with its passages in reading order.

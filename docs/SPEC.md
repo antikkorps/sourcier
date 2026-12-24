@@ -1003,15 +1003,27 @@ writing the whole file at each commit holds at that size.
    error. A reading that gave no page fails, commits nothing, and leaves
    the store as it was. A store that refuses a page (a limit passed) stops
    the reading the same way.
-6. **Output**: its own schema, `sourcier-find-v1`, described in
+6. **Output**: its own schema, `sourcier-find-v2`, described in
    [the output document](OUTPUT.md): one line for the search, one per
-   passage, with the score, the page's URL, title, time and hash, and the
-   passage's place in the page's text.
+   distinct text, with the score, the number of other passages that hold
+   the same text, the page's URL, title, time and hash, and the passage's
+   place in the page's text.
 7. **A page that gives no passage counts as read.** Say so once on
    standard error without its URL. The reading summary counts such pages
    (no text, or spaces only) as `without text`, including zero. Previously
    stored passages from that page are removed. A reading with only such a
    page still commits and succeeds.
+8. **One hit per distinct text** (issue 64). The same text is often in
+   the store several times: a section is also on the page of its chapter,
+   a notice repeats a sentence. Asked for ten passages, a caller got three
+   or four different texts. A hit is therefore a text: the first passage
+   read that holds it, with the count of the other passages whose text is
+   the same byte for byte; nothing looser is the same. The passages of one
+   text have one score, so the first read is the best placed. This is the
+   output's business only: the store keeps every page whole, each one
+   citable, and no score changes, since every passage still weighs in the
+   weights. `--same-text all` gives every passage as before. The cost is
+   one table of the texts when the store is opened, in proportion to it.
 
 The program depends on `indexall`; the library does not.
 

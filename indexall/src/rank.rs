@@ -113,12 +113,14 @@ fn score(
 }
 
 /// The best `hits` among passages already read as words, whatever a word
-/// is made of: text, or a number standing for it.
+/// is made of: text, or a number standing for it. Every passage weighs in
+/// the scores; only those `shown` can be kept.
 pub(crate) fn rank_words<T: Ord>(
     passages: &[Vec<T>],
     clauses: &[Vec<T>],
     all: bool,
     hits: usize,
+    shown: impl Fn(usize) -> bool,
 ) -> Result<Vec<Hit>, Error> {
     let singles = singles(clauses);
     let tallies: Vec<_> = passages
@@ -128,7 +130,7 @@ pub(crate) fn rank_words<T: Ord>(
     let total = tallies.iter().map(|t| t.0).sum::<u64>();
     let weights = weights(&tallies, clauses.len())?;
     let mut best = Vec::new();
-    for (passage, tally) in tallies.iter().enumerate() {
+    for (passage, tally) in tallies.iter().enumerate().filter(|(i, _)| shown(*i)) {
         if let Some(score) = score(tally, &weights, all, total, tallies.len() as u64)? {
             keep(&mut best, Hit { passage, score }, hits);
         }
@@ -150,5 +152,11 @@ pub fn rank(
         .iter()
         .map(|p| words(p, settings.accents))
         .collect();
-    rank_words(&read, &query.clauses, query.mode == Match::All, hits)
+    rank_words(
+        &read,
+        &query.clauses,
+        query.mode == Match::All,
+        hits,
+        |_| true,
+    )
 }

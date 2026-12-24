@@ -1,0 +1,107 @@
+use indexall::{Counted, Each, Limits, Match, Scan, Settings, Writer};
+
+mod common;
+use common::{dir, page};
+
+/// A section that is also on its chapter's page, and a line a page repeats.
+fn scan() -> Scan {
+    let d = dir();
+    let mut w = Writer::open(&d, &Settings::default()).unwrap();
+    for p in [
+        page(
+            "https://a.test/part",
+            &["sun lake", "comet sun road", "leaf"],
+        ),
+        page("https://a.test/chapter", &["comet sun road", "comet comet"]),
+        page(
+            "https://a.test/notice",
+            &["comet sun road", "sea", "comet sun road"],
+        ),
+    ] {
+        w.replace(p).unwrap();
+    }
+    w.commit().unwrap();
+    Scan::open(&d, Limits::default()).unwrap()
+}
+
+fn line<'a>(c: &Counted<'a>) -> (&'a str, &'a str, u64, usize) {
+    let (page, passage) = (c.found.page, c.found.passage);
+    (
+        page.url.as_str(),
+        passage.text.as_str(),
+        passage.start,
+        c.also,
+    )
+}
+
+fn shown(scan: &Scan, each: Each, hits: usize) -> Vec<(&str, &str, u64, usize)> {
+    let found = scan.search_texts("comet", Match::Any, hits, each).unwrap();
+    found.iter().map(line).collect()
+}
+
+#[test]
+fn a_text_is_given_once_at_its_first_place_with_the_count_of_the_others() {
+    let scan = scan();
+    assert_eq!(
+        shown(&scan, Each::Text, 10),
+        [
+            ("https://a.test/chapter", "comet comet", 15, 0),
+            ("https://a.test/part", "comet sun road", 9, 3),
+        ]
+    );
+}
+
+#[test]
+fn every_passage_is_given_when_asked_and_search_is_that() {
+    let scan = scan();
+    let every = shown(&scan, Each::Passage, 10);
+    let places: Vec<_> = every.iter().map(|e| (e.0, e.2, e.3)).collect();
+    assert_eq!(
+        places,
+        [
+            ("https://a.test/chapter", 15, 0),
+            ("https://a.test/part", 9, 3),
+            ("https://a.test/chapter", 0, 3),
+            ("https://a.test/notice", 0, 3),
+            ("https://a.test/notice", 19, 3),
+        ]
+    );
+    let counted = scan.search_texts("comet", Match::Any, 10, Each::Passage);
+    let found: Vec<_> = counted.unwrap().iter().map(|c| c.found).collect();
+    assert_eq!(scan.search("comet", Match::Any, 10).unwrap(), found);
+}
+
+#[test]
+fn the_score_of_a_text_is_the_score_of_its_passage() {
+    let scan = scan();
+    let score = |each| {
+        let found = scan
+            .search_texts("comet sun", Match::Any, 10, each)
+            .unwrap();
+        let of = |c: &Counted<'_>| (c.found.passage.text.clone(), c.found.score);
+        found.iter().map(of).collect::<Vec<_>>()
+    };
+    let (texts, mut passages) = (score(Each::Text), score(Each::Passage));
+    passages.dedup();
+    assert_eq!(texts, passages);
+}
+
+#[test]
+fn the_hits_asked_are_distinct_texts_not_passages() {
+    let scan = scan();
+    assert_eq!(shown(&scan, Each::Text, 2).len(), 2);
+    let one = scan
+        .search_texts("road", Match::Any, 1, Each::Text)
+        .unwrap();
+    assert_eq!((one.len(), one[0].also), (1, 3));
+    // Two passages of the same text fill two places when each is asked.
+    let two = shown(&scan, Each::Passage, 2);
+    assert_eq!(two[1].1, "comet sun road");
+    let other = scan.search_texts("sun", Match::Any, 2, Each::Text).unwrap();
+    let texts: Vec<_> = other
+        .iter()
+        .map(|c| c.found.passage.text.as_str())
+        .collect();
+    assert_eq!(texts.len(), 2);
+    assert_ne!(texts[0], texts[1]);
+}

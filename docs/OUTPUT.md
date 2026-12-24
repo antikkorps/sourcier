@@ -198,14 +198,23 @@ other. The rules and
 the score are in [the spec](SPEC.md), stage 4c.
 
 ```jsonl
-{"schema":"sourcier-find-v1","type":"search","query":"founded 1432","match":"any","pages":3,"passages":5,"hits":2}
-{"schema":"sourcier-find-v1","type":"hit","rank":1,"score":1694571732,"url":"https://a.test/varnelle","title":"Varnelle","retrieved_at":7,"page_sha256":"32aea0ab7ace7b649b958fca6501cf370c2d430fc66aa988359d3acc5d7b58bd","start":0,"end":42,"preformatted":false,"text":"Varnelle was founded in 1432 on the river."}
+{"schema":"sourcier-find-v2","type":"search","query":"founded 1432","match":"any","same_text":"one","pages":3,"passages":5,"hits":2}
+{"schema":"sourcier-find-v2","type":"hit","rank":1,"score":1694571732,"also":0,"url":"https://a.test/varnelle","title":"Varnelle","retrieved_at":7,"page_sha256":"32aea0ab7ace7b649b958fca6501cf370c2d430fc66aa988359d3acc5d7b58bd","start":0,"end":42,"preformatted":false,"text":"Varnelle was founded in 1432 on the river."}
 ```
 
-One `search` line, then one `hit` line per passage, best first. Every key
-shown is required, in that order, and strings are written as in
+One `search` line, then one `hit` line per distinct text, best first. Every
+key shown is required, in that order, and strings are written as in
 `sourcier-v2`. `pages` and `passages` count what the store holds; `hits`
-counts the lines that follow, and none is not a failure. `score` is a
+counts the lines that follow, and none is not a failure.
+
+A text that the store holds several times (a section that is also on its
+chapter's page, a sentence a page repeats) comes once: the hit is the first
+passage read with that text, and `also` counts the other passages whose
+text is the same byte for byte, on other pages or further down the same
+one. `--hits` then counts texts. With `--same-text all` every passage comes
+on its own line, as `sourcier-find-v1` gave them, each with the same
+`also`; `same_text` in the `search` line says which was asked (`one` or
+`all`). Scores do not depend on it. `sourcier-find-v1` had neither key. `score` is a
 whole number of billionths: higher is better, and equal scores keep the
 order in which the passages were read. `start` and `end` are byte offsets
 in the page's extracted text, as in `sourcier-v2`.
@@ -235,7 +244,8 @@ then, and what the store held stands.
 | `--from` | none | Where the reading starts. Without it nothing is read. |
 | `--pages` | 20 | Page attempts in one reading, failures included |
 | `--budget-seconds` | 120 | The whole reading, waits included |
-| `--hits` | 10 | Passages returned, from 1 to 100 |
+| `--hits` | 10 | Hits returned, from 1 to 100: distinct texts, or passages with `--same-text all` |
+| `--same-text` | `one` | `one`: a text the store holds several times comes once, with the count of its other places. `all`: every passage comes. |
 | `--match` | `any` | `any`: a passage holds at least one word or phrase of the query. `all`: every one. |
 
 The limits of `fetch` apply to the reading. `--passage-bytes` and
