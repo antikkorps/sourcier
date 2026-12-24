@@ -105,3 +105,35 @@ fn the_hits_asked_are_distinct_texts_not_passages() {
     assert_eq!(texts.len(), 2);
     assert_ne!(texts[0], texts[1]);
 }
+
+#[test]
+fn only_the_same_bytes_are_the_same_text() {
+    // Same words, same score, other bytes: a capital, a space, a full stop.
+    let d = dir();
+    let mut w = Writer::open(&d, &Settings::default()).unwrap();
+    let texts = [
+        "comet road",
+        "Comet road",
+        "comet  road",
+        "comet road.",
+        "comet road",
+    ];
+    w.replace(page("https://a.test/", &texts)).unwrap();
+    w.commit().unwrap();
+    let scan = Scan::open(&d, Limits::default()).unwrap();
+    let found = scan.search_texts("comet", Match::Any, 10, Each::Text);
+    let also: Vec<_> = found.unwrap().iter().map(|c| c.also).collect();
+    assert_eq!(also, [1, 0, 0, 0]);
+}
+
+#[test]
+fn a_text_that_does_not_hold_every_word_is_left_out_with_all_its_places() {
+    let scan = scan();
+    let all = |each| {
+        scan.search_texts("comet road", Match::All, 10, each)
+            .unwrap()
+    };
+    let texts: Vec<_> = all(Each::Text).iter().map(line).collect();
+    assert_eq!(texts, [("https://a.test/part", "comet sun road", 9, 3)]);
+    assert_eq!(all(Each::Passage).len(), 4);
+}

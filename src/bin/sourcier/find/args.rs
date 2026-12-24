@@ -28,12 +28,8 @@ fn text(o: &mut args::Options, key: &str) -> Usage<Option<String>> {
     }
 }
 
-fn find(rest: impl Iterator<Item = OsString>) -> Usage<Find> {
-    let (operand, mut o) = args::collect("find", rest)?;
-    let extract = args::limits(&mut o)?;
-    let time = args::time(&mut o)?;
-    let mut limits = FetchLimits::new(extract, 5);
-    let timeout = args::network(&mut o, &mut limits)?;
+/// Which passages match, and whether a text comes once or at each place.
+fn shape(o: &mut args::Options) -> Usage<(Match, Each)> {
     let mode = match o.remove("--match").as_deref() {
         None | Some("any") => Match::Any,
         Some("all") => Match::All,
@@ -44,6 +40,16 @@ fn find(rest: impl Iterator<Item = OsString>) -> Usage<Find> {
         Some("all") => Each::Passage,
         _ => return Err("--same-text must be one or all".into()),
     };
+    Ok((mode, each))
+}
+
+fn find(rest: impl Iterator<Item = OsString>) -> Usage<Find> {
+    let (operand, mut o) = args::collect("find", rest)?;
+    let extract = args::limits(&mut o)?;
+    let time = args::time(&mut o)?;
+    let mut limits = FetchLimits::new(extract, 5);
+    let timeout = args::network(&mut o, &mut limits)?;
+    let (mode, each) = shape(&mut o)?;
     let hits = args::number(&mut o, "--hits", 10, 1)?;
     if hits > HITS {
         return Err(format!("--hits must be an integer from 1 to {HITS}"));

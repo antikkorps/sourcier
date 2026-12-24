@@ -28,8 +28,8 @@ What a user or contributor would notice, newest first.
 
 - A third command, `sourcier find QUERY --store DIR [--from URL]`: reads
 pages from a starting URL into a store, then returns the best passages for
-the query with the page each was read on, as JSON Lines in a new schema,
-`sourcier-find-v1`. See [the output document](docs/OUTPUT.md#finding-passages).
+the query with the page each was read on, as JSON Lines in a new schema
+(`sourcier-find-v1` at first, `sourcier-find-v2` since the entry above). See [the output document](docs/OUTPUT.md#finding-passages).
 The message for an unknown command now names the three. `Explorer::hops`
 lists the page addresses the last step went through.
 

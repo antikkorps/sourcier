@@ -214,7 +214,9 @@ text is the same byte for byte, on other pages or further down the same
 one. `--hits` then counts texts. With `--same-text all` every passage comes
 on its own line, as `sourcier-find-v1` gave them, each with the same
 `also`; `same_text` in the `search` line says which was asked (`one` or
-`all`). Scores do not depend on it. `sourcier-find-v1` had neither key. `score` is a
+`all`). Scores do not depend on it. Only the text is compared: the other
+places may differ in `preformatted`, as they do in page and offsets.
+`sourcier-find-v1` had neither key. `score` is a
 whole number of billionths: higher is better, and equal scores keep the
 order in which the passages were read. `start` and `end` are byte offsets
 in the page's extracted text, as in `sourcier-v2`.

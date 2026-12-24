@@ -1,4 +1,5 @@
-//! What `find` prints: one line for the search, one per passage found.
+//! What `find` prints: one line for the search, one per text found, or per
+//! passage when every place is asked.
 use super::Find;
 use crate::output::Json;
 use indexall::{Counted, Each, Match, Scan};
