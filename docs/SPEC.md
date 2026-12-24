@@ -1028,6 +1028,22 @@ writing the whole file at each commit holds at that size.
    being only counted; which page to trust is the caller's to decide, and
    a caller that decides it asks for every place. The cost is
    one table of the texts when the store is opened, in proportion to it.
+9. **A folder of the machine is read like a site** (issue 74), with
+   `--from-folder PATH` in place of `--from`. Its regular files are read
+   in the order of their paths, byte by byte: `.txt` and `.md` as literal
+   text, `.html` and `.htm` as HTML, nothing else; a PDF is said, since
+   reading PDFs is a later stage. No link is followed and no name starting
+   with a dot is read: nothing outside the folder is opened. The limits of
+   a page hold for a file, `--pages` bounds the files read, and a walk
+   that sees more than 100,000 entries is refused, so the time is bounded.
+   A file's address is `file:` and its path under the folder, never the
+   folder's own path: the store says nothing of the machine and moves with
+   its folder. A store therefore holds one folder, and a run makes its
+   `file:` addresses those of the folder given: a file gone leaves the
+   store when the walk was whole, and the pages of sites stay. A file that
+   fails is said without its name and stays as it was, as a page that only
+   failed. Nothing asks the network. Links between files are not followed
+   and not kept in this part.
 
 The program depends on `indexall`; the library does not.
 

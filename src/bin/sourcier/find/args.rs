@@ -3,7 +3,7 @@ use super::Find;
 use crate::args::{self, Args, Usage};
 use indexall::{Each, Match};
 use sourcier::FetchLimits;
-use std::{ffi::OsString, time::Duration};
+use std::{ffi::OsString, path::PathBuf, time::Duration};
 
 pub enum Command {
     Page(Args),
@@ -43,6 +43,21 @@ fn shape(o: &mut args::Options) -> Usage<(Match, Each)> {
     Ok((mode, each))
 }
 
+fn hits(o: &mut args::Options) -> Usage<usize> {
+    match args::number(o, "--hits", 10, 1)? {
+        hits if hits > HITS => Err(format!("--hits must be an integer from 1 to {HITS}")),
+        hits => Ok(hits),
+    }
+}
+
+/// What is read before the question: a site or a folder, not both.
+fn origins(o: &mut args::Options) -> Usage<(Option<String>, Option<PathBuf>)> {
+    match (text(o, "--from")?, text(o, "--from-folder")?) {
+        (Some(_), Some(_)) => Err("--from and --from-folder cannot be given together".into()),
+        (from, folder) => Ok((from, folder.map(Into::into))),
+    }
+}
+
 fn find(rest: impl Iterator<Item = OsString>) -> Usage<Find> {
     let (operand, mut o) = args::collect("find", rest)?;
     let extract = args::limits(&mut o)?;
@@ -50,10 +65,8 @@ fn find(rest: impl Iterator<Item = OsString>) -> Usage<Find> {
     let mut limits = FetchLimits::new(extract, 5);
     let timeout = args::network(&mut o, &mut limits)?;
     let (mode, each) = shape(&mut o)?;
-    let hits = args::number(&mut o, "--hits", 10, 1)?;
-    if hits > HITS {
-        return Err(format!("--hits must be an integer from 1 to {HITS}"));
-    }
+    let hits = hits(&mut o)?;
+    let (from, folder) = origins(&mut o)?;
     Ok(Find {
         query: operand
             .into_string()
@@ -61,7 +74,8 @@ fn find(rest: impl Iterator<Item = OsString>) -> Usage<Find> {
         store: text(&mut o, "--store")?
             .ok_or("find requires --store")?
             .into(),
-        from: text(&mut o, "--from")?,
+        from,
+        folder,
         pages: args::number(&mut o, "--pages", 20, 1)?,
         hits,
         mode,

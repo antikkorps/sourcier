@@ -9,7 +9,7 @@ transport.
 ```sh
 sourcier extract FILE --url URL --time SECONDS [--kind html|text]
 sourcier fetch URL [--time SECONDS]
-sourcier find QUERY --store DIR [--from URL] [--time SECONDS]
+sourcier find QUERY --store DIR [--from URL | --from-folder PATH] [--time SECONDS]
 ```
 
 `extract` reads a file and carries its nonempty source URL verbatim. It
@@ -185,6 +185,34 @@ so does an address that leads to it. The pages
 of a run are committed together, before the query is asked: all of them or
 none. Without `--from` nothing uses the network.
 
+With `--from-folder`, the files of a folder of the machine are read
+instead, and nothing uses the network:
+
+```sh
+sourcier find "founded 1432" --store ./records --from-folder ./texts
+```
+
+Files whose names end in `.txt` or `.md` are read as literal text (Markdown
+keeps its signs), `.html` and `.htm` as HTML; any other file is not read,
+and a PDF is said so. Sub-folders are read too. Links are never followed
+and names starting with a dot are left alone, so nothing outside the
+folder is opened. Files are read in the order of their paths, byte by
+byte, at most `--pages` of them, each within the limits of a page.
+
+A file's address in the store, the `url` of its hits, is `file:` and its
+path under the folder with `/` between names, as written: `file:laws/a.txt`.
+The folder's own path is kept nowhere, so a store moves with its folder
+and says nothing of the machine. A store therefore holds one folder: the
+run makes the store's `file:` addresses those of the folder given. A file
+read again replaces what was kept; a file that is gone leaves the store,
+unless `--pages` stopped the reading before its end, when nothing proves
+it gone. A file that cannot be read (not valid UTF-8, over a limit) is
+said on standard error without its name and stays as the store had it.
+The pages of sites in the same store are not touched. A folder of more
+than 100,000 entries is refused; a run that read no file fails and
+changes nothing. The summary reads
+`read 4 files (1 PDF and 1 other not read, 0 failed, 0 without text); none left.`
+
 An address that this run did not try keeps what it had: a page no link
 leads to any more is not found out. When no page at all is read, nothing
 changes, the starting page's own removal included.
@@ -246,8 +274,9 @@ then, and what the store held stands.
 | Option | Default | Meaning |
 | --- | ---: | --- |
 | `--store` | required | The directory of the store |
-| `--from` | none | Where the reading starts. Without it nothing is read. |
-| `--pages` | 20 | Page attempts in one reading, failures included |
+| `--from` | none | Where the reading of a site starts. Without it or `--from-folder` nothing is read. |
+| `--from-folder` | none | A folder of the machine whose files are read; not with `--from`. |
+| `--pages` | 20 | Page attempts in one reading, failures included; for a folder, files |
 | `--budget-seconds` | 120 | The whole reading, waits included |
 | `--hits` | 10 | Hits returned, from 1 to 100: distinct texts, or passages with `--same-text all` |
 | `--same-text` | `one` | `one`: a text the store holds several times comes once, with the count of its other places. `all`: every passage comes. |

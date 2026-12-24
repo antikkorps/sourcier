@@ -30,8 +30,8 @@ fn option(cmd: &str, key: &str) -> Usage<()> {
             "find" => return Ok(()),
             _ => "fetch",
         },
-        "--store" | "--from" | "--pages" | "--hits" | "--match" | "--same-text"
-        | "--budget-seconds" => "find",
+        "--store" | "--from" | "--from-folder" | "--pages" | "--hits" | "--match"
+        | "--same-text" | "--budget-seconds" => "find",
         _ => {
             // An unknown option can contain terminal controls or an attached secret.
             let name = key.split('=').next().unwrap_or_default();
