@@ -3,7 +3,7 @@ use super::Find;
 use crate::args::{self, Args, Usage};
 use indexall::{Each, Match};
 use sourcier::FetchLimits;
-use std::{ffi::OsString, time::Duration};
+use std::{ffi::OsString, path::PathBuf, time::Duration};
 
 pub enum Command {
     Page(Args),
@@ -43,6 +43,44 @@ fn shape(o: &mut args::Options) -> Usage<(Match, Each)> {
     Ok((mode, each))
 }
 
+fn hits(o: &mut args::Options) -> Usage<usize> {
+    match args::number(o, "--hits", 10, 1)? {
+        hits if hits > HITS => Err(format!("--hits must be an integer from 1 to {HITS}")),
+        hits => Ok(hits),
+    }
+}
+
+/// The name a folder is kept under: part of every address of its files,
+/// so nothing in it may read as a path or as another name's beginning.
+fn name(o: &mut args::Options, folder: bool) -> Usage<String> {
+    let plain = |n: &str| {
+        n.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    };
+    let begins = |n: &str| n.as_bytes()[0].is_ascii_alphanumeric();
+    match (o.remove("--name"), folder) {
+        (None, false) => Ok(String::new()),
+        (None, true) => Err("--from-folder requires --name".into()),
+        (Some(_), false) => Err("--name is only valid with --from-folder".into()),
+        (Some(n), true) if (1..=64).contains(&n.len()) && plain(&n) && begins(&n) => Ok(n),
+        _ => Err(
+            "--name must be 1 to 64 letters, digits, - or _, and begin with a letter or a digit"
+                .into(),
+        ),
+    }
+}
+
+/// What is read before the question: a site or a folder, not both.
+fn origins(o: &mut args::Options) -> Usage<(Option<String>, Option<PathBuf>, String)> {
+    match (text(o, "--from")?, text(o, "--from-folder")?) {
+        (Some(_), Some(_)) => Err("--from and --from-folder cannot be given together".into()),
+        (from, folder) => {
+            let name = name(o, folder.is_some())?;
+            Ok((from, folder.map(Into::into), name))
+        }
+    }
+}
+
 fn find(rest: impl Iterator<Item = OsString>) -> Usage<Find> {
     let (operand, mut o) = args::collect("find", rest)?;
     let extract = args::limits(&mut o)?;
@@ -50,18 +88,18 @@ fn find(rest: impl Iterator<Item = OsString>) -> Usage<Find> {
     let mut limits = FetchLimits::new(extract, 5);
     let timeout = args::network(&mut o, &mut limits)?;
     let (mode, each) = shape(&mut o)?;
-    let hits = args::number(&mut o, "--hits", 10, 1)?;
-    if hits > HITS {
-        return Err(format!("--hits must be an integer from 1 to {HITS}"));
-    }
+    let hits = hits(&mut o)?;
+    let (from, folder, name) = origins(&mut o)?;
+    let query = operand.into_string();
+    let query = query.map_err(|_| "find requires a UTF-8 query")?;
+    let store = text(&mut o, "--store")?.ok_or("find requires --store")?;
     Ok(Find {
-        query: operand
-            .into_string()
-            .map_err(|_| "find requires a UTF-8 query")?,
-        store: text(&mut o, "--store")?
-            .ok_or("find requires --store")?
-            .into(),
-        from: text(&mut o, "--from")?,
+        query,
+        store: store.into(),
+        from,
+        folder,
+        name,
+        bounded: o.contains_key("--pages"),
         pages: args::number(&mut o, "--pages", 20, 1)?,
         hits,
         mode,

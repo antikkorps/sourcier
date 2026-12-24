@@ -4,6 +4,14 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- `find --from-folder PATH --name NAME` reads the files of a folder of the
+  machine into the store, with no network: `.txt` and `.md` as text,
+  `.html` and `.htm` as HTML, in the order of their paths. A file's address
+  is `file:NAME/` and its path under the folder; the folder's own path is
+  kept nowhere. A store holds several folders, one a name, beside any
+  site, and a question is asked of all; a file that is gone leaves its
+  name. `indexall` gains `Writer::urls`.
+
 - `find` gives one hit per distinct text: a text the store holds several
   times (the same section on several pages, a sentence a page repeats)
   comes once, at the first passage read, with `also`, the number of other

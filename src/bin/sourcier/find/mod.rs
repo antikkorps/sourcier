@@ -1,10 +1,12 @@
 //! `find`: from a query to passages. Pages are read into a store first when
 //! a starting URL is given; then the store, as committed, is asked.
 pub mod args;
+mod folder;
 mod output;
 mod read;
 #[cfg(test)]
 mod tests;
+mod walk;
 
 use crate::Failure;
 use indexall::{Each, Error, Match, Query, Scan, Settings};
@@ -15,7 +17,12 @@ pub struct Find {
     pub query: String,
     pub store: PathBuf,
     pub from: Option<String>,
+    pub folder: Option<PathBuf>,
+    /// The name the folder's files are kept under; empty without a folder.
+    pub name: String,
     pub pages: usize,
+    /// Whether `--pages` was given: a folder is read whole unless it was.
+    pub bounded: bool,
     pub hits: usize,
     pub mode: Match,
     pub each: Each,
@@ -63,12 +70,13 @@ pub fn run<T: ExploreTransport<Error = NetError>>(
     let settings = settings(&f.limits.extract);
     // A query nobody can answer is refused before a site is asked anything.
     Query::parse(&f.query, f.mode, &settings).map_err(asked)?;
+    let time = || f.time.map_or_else(crate::timestamp, Ok);
     if let Some(from) = &f.from {
-        let time = match f.time {
-            Some(n) => n,
-            None => crate::timestamp()?,
-        };
-        read::pages(&f, from, time, &settings, &mut transport(f.timeout), err)?;
+        read::pages(&f, from, time()?, &settings, &mut transport(f.timeout), err)?;
+    }
+    if let Some(folder) = &f.folder {
+        let start = std::time::Instant::now();
+        folder::files(&f, folder, time()?, &settings, &|| start.elapsed(), err)?;
     }
     let scan = Scan::open(&f.store, settings.limits).map_err(store)?;
     // A reading refuses such a store when it takes it; asking alone must too,

@@ -177,3 +177,18 @@ fn the_place_shown_keeps_its_own_kind_of_passage() {
     assert_eq!(kinds(Each::Text), [(true, 1)]);
     assert_eq!(kinds(Each::Passage), [(true, 1), (false, 1)]);
 }
+
+#[test]
+fn a_writer_names_the_pages_it_holds_in_reading_order() {
+    let d = dir();
+    let mut w = Writer::open(&d, &Settings::default()).unwrap();
+    for url in ["https://b.test/", "file:a.txt", "https://a.test/"] {
+        w.replace(page(url, &["comet"])).unwrap();
+    }
+    w.remove("https://b.test/");
+    w.replace(page("file:a.txt", &["sun"])).unwrap();
+    assert_eq!(
+        w.urls().collect::<Vec<_>>(),
+        ["https://a.test/", "file:a.txt"]
+    );
+}

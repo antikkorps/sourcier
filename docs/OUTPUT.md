@@ -9,7 +9,7 @@ transport.
 ```sh
 sourcier extract FILE --url URL --time SECONDS [--kind html|text]
 sourcier fetch URL [--time SECONDS]
-sourcier find QUERY --store DIR [--from URL] [--time SECONDS]
+sourcier find QUERY --store DIR [--from URL | --from-folder PATH --name NAME] [--time SECONDS]
 ```
 
 `extract` reads a file and carries its nonempty source URL verbatim. It
@@ -185,6 +185,55 @@ so does an address that leads to it. The pages
 of a run are committed together, before the query is asked: all of them or
 none. Without `--from` nothing uses the network.
 
+With `--from-folder`, the files of a folder of the machine are read
+instead, and nothing uses the network:
+
+```sh
+sourcier find "founded 1432" --store ./records --from-folder ./texts --name laws
+```
+
+Files whose names end in `.txt` or `.md` are read as literal text (Markdown
+keeps its signs), `.html` and `.htm` as HTML; any other file is not read,
+and PDF files are said so once. Sub-folders are read too. Links are never
+followed and names starting with a dot are left alone. A file is read only
+if, once opened, it is still a regular file standing under the folder as
+it was when the reading began: a folder rewritten during the reading, or
+replaced by a link, cannot make another file be read. (Where the system
+gives no identity to compare, outside Unix, only the kind and the place
+are checked.) A file or sub-folder whose name is not UTF-8 has no address
+and is not read. Files
+are read in the order of their paths, byte by byte, each within the limits
+of a page: all of them, unless `--pages` bounds their number or
+`--budget-seconds` runs out, and the summary then says how many are left.
+
+A folder is read under a name, given with `--name`: 1 to 64 letters,
+digits, `-` or `_`, the first a letter or a digit. A file's address in the store, the `url` of its hits,
+is `file:`, that name, and the file's path under the folder with `/`
+between names, as written: `file:laws/part-3/a.txt`. The folder's own path
+is kept nowhere, so a store moves with its folders and says nothing of
+the machine. A store holds as many folders as names, and a question is
+asked of all of them at once. A run makes the addresses under its name
+those of the folder given, and touches no other name; the name is the
+reader's to keep the same from one run to the next. A file read again
+replaces what was kept. A file that is gone leaves the store
+when the reading was whole: not stopped by a bound, and no sub-folder
+closed to it (said as `a sub-folder was not read`); a folder emptied of
+its files empties its name in the store. A file that cannot be read (not
+valid UTF-8, over a limit of extraction or of the store) is said on
+standard error without its name and stays as the store had it, with the
+time it was last read; a file that is no longer there when its turn comes
+leaves like one that was gone before. The pages of sites in the same store are not
+touched. A whole reading of the same folder with the same `--time` gives the same
+store, byte for byte; after a reading that stopped early, the next whole one gives it
+again. A folder of more than 100,000 entries is refused; a run that read
+no file and found none gone says its summary, then fails and changes
+nothing. The summary reads
+`read 4 files (1 PDF and 1 other not read, 0 failed, 0 without text); none left.`
+
+Known limit: a file replaced by a named pipe in the instant between the
+check and the opening would make the reading wait. Nothing is read from
+it; closing that instant needs a dependency this program does not have.
+
 An address that this run did not try keeps what it had: a page no link
 leads to any more is not found out. When no page at all is read, nothing
 changes, the starting page's own removal included.
@@ -246,9 +295,11 @@ then, and what the store held stands.
 | Option | Default | Meaning |
 | --- | ---: | --- |
 | `--store` | required | The directory of the store |
-| `--from` | none | Where the reading starts. Without it nothing is read. |
-| `--pages` | 20 | Page attempts in one reading, failures included |
-| `--budget-seconds` | 120 | The whole reading, waits included |
+| `--from` | none | Where the reading of a site starts. Without it or `--from-folder` nothing is read. |
+| `--from-folder` | none | A folder of the machine whose files are read; not with `--from`. |
+| `--name` | required with `--from-folder` | The name its files are kept under: 1 to 64 letters, digits, `-` or `_`, the first a letter or a digit |
+| `--pages` | 20 | Page attempts in one reading of a site, failures included. For a folder: the files tried, every one when not given |
+| `--budget-seconds` | 120 | The whole reading, waits included; for a folder, no file is begun after it |
 | `--hits` | 10 | Hits returned, from 1 to 100: distinct texts, or passages with `--same-text all` |
 | `--same-text` | `one` | `one`: a text the store holds several times comes once, with the count of its other places. `all`: every passage comes. |
 | `--match` | `any` | `any`: a passage holds at least one word or phrase of the query. `all`: every one. |

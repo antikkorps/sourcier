@@ -141,6 +141,11 @@ impl Writer {
         Ok(())
     }
 
+    /// The URLs of the pages held, in reading order.
+    pub fn urls(&self) -> impl Iterator<Item = &str> {
+        self.pages.iter().flatten().map(|p| p.url.as_str())
+    }
+
     /// Takes out the page read at `url`, if there is one.
     pub fn remove(&mut self, url: &str) {
         if let Some(page) = self.at.remove(url).and_then(|i| self.pages[i].take()) {
