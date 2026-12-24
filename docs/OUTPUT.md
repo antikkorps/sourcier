@@ -9,7 +9,7 @@ transport.
 ```sh
 sourcier extract FILE --url URL --time SECONDS [--kind html|text]
 sourcier fetch URL [--time SECONDS]
-sourcier find QUERY --store DIR [--from URL | --from-folder PATH] [--time SECONDS]
+sourcier find QUERY --store DIR [--from URL | --from-folder PATH --name NAME] [--time SECONDS]
 ```
 
 `extract` reads a file and carries its nonempty source URL verbatim. It
@@ -189,7 +189,7 @@ With `--from-folder`, the files of a folder of the machine are read
 instead, and nothing uses the network:
 
 ```sh
-sourcier find "founded 1432" --store ./records --from-folder ./texts
+sourcier find "founded 1432" --store ./records --from-folder ./texts --name laws
 ```
 
 Files whose names end in `.txt` or `.md` are read as literal text (Markdown
@@ -202,15 +202,19 @@ are read in the order of their paths, byte by byte, each within the limits
 of a page: all of them, unless `--pages` bounds their number or
 `--budget-seconds` runs out, and the summary then says how many are left.
 
-A file's address in the store, the `url` of its hits, is `file:` and its
-path under the folder with `/` between names, as written: `file:laws/a.txt`.
-The folder's own path is kept nowhere, so a store moves with its folder
-and says nothing of the machine. A store therefore holds one folder: the
-run makes the store's `file:` addresses those of the folder given. A file
-read again replaces what was kept. A file that is gone leaves the store
+A folder is read under a name, given with `--name`: 1 to 64 letters,
+digits, `-` or `_`. A file's address in the store, the `url` of its hits,
+is `file:`, that name, and the file's path under the folder with `/`
+between names, as written: `file:laws/part-3/a.txt`. The folder's own path
+is kept nowhere, so a store moves with its folders and says nothing of
+the machine. A store holds as many folders as names, and a question is
+asked of all of them at once. A run makes the addresses under its name
+those of the folder given, and touches no other name; the name is the
+reader's to keep the same from one run to the next. A file read again
+replaces what was kept. A file that is gone leaves the store
 when the reading was whole: not stopped by a bound, and no sub-folder
 closed to it (said as `a sub-folder was not read`); a folder emptied of
-its files empties its part of the store. A file that cannot be read (not
+its files empties its name in the store. A file that cannot be read (not
 valid UTF-8, over a limit of extraction or of the store) is said on
 standard error without its name and stays as the store had it, with the
 time it was last read. The pages of sites in the same store are not
@@ -287,6 +291,7 @@ then, and what the store held stands.
 | `--store` | required | The directory of the store |
 | `--from` | none | Where the reading of a site starts. Without it or `--from-folder` nothing is read. |
 | `--from-folder` | none | A folder of the machine whose files are read; not with `--from`. |
+| `--name` | required with `--from-folder` | The name its files are kept under: 1 to 64 letters, digits, `-` or `_` |
 | `--pages` | 20 | Page attempts in one reading of a site, failures included. For a folder: the files tried, every one when not given |
 | `--budget-seconds` | 120 | The whole reading, waits included; for a folder, no file is begun after it |
 | `--hits` | 10 | Hits returned, from 1 to 100: distinct texts, or passages with `--same-text all` |

@@ -18,6 +18,8 @@ pub struct Find {
     pub store: PathBuf,
     pub from: Option<String>,
     pub folder: Option<PathBuf>,
+    /// The name the folder's files are kept under; empty without a folder.
+    pub name: String,
     pub pages: usize,
     /// Whether `--pages` was given: a folder is read whole unless it was.
     pub bounded: bool,

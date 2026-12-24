@@ -15,11 +15,8 @@ pub(super) fn folder(files: &[(&str, &[u8])]) -> PathBuf {
 /// `find` on a folder: the network is never there to be asked.
 pub(super) fn read(query: &str, from: &Path, dir: &Path, more: &str) -> Ran {
     let from = from.to_str().unwrap();
-    find(
-        &format!("find|{query}|--from-folder|{from}|--time|7{more}"),
-        dir,
-        None,
-    )
+    let words = format!("find|{query}|--from-folder|{from}|--name|notes|--time|7{more}");
+    find(&words, dir, None)
 }
 
 pub(super) fn kept(dir: &Path) -> Vec<String> {
@@ -48,10 +45,10 @@ fn the_files_of_a_folder_are_read_in_path_order_each_by_its_kind() {
     assert_eq!(
         kept(&dir),
         [
-            "file:a.md",
-            "file:b.txt",
-            "file:sub/c.html",
-            "file:sub/deeper/d.htm"
+            "file:notes/a.md",
+            "file:notes/b.txt",
+            "file:notes/sub/c.html",
+            "file:notes/sub/deeper/d.htm"
         ]
     );
     assert_eq!(
@@ -61,7 +58,7 @@ fn the_files_of_a_folder_are_read_in_path_order_each_by_its_kind() {
     );
     assert!(
         ran.out
-            .contains(r#""url":"file:a.md","title":"","retrieved_at":7,"#)
+            .contains(r#""url":"file:notes/a.md","title":"","retrieved_at":7,"#)
     );
     // Markdown is literal text: its passages are those of a text file.
     assert!(
@@ -71,7 +68,10 @@ fn the_files_of_a_folder_are_read_in_path_order_each_by_its_kind() {
         "{}",
         ran.out
     );
-    assert!(ran.out.contains(r#""url":"file:sub/c.html","title":"C","#));
+    assert!(
+        ran.out
+            .contains(r#""url":"file:notes/sub/c.html","title":"C","#)
+    );
     // Nothing of the machine: the folder's own path is nowhere.
     let own = from.to_str().unwrap();
     assert!(!ran.out.contains(own) && !ran.err.contains(own));
@@ -103,7 +103,14 @@ fn a_file_that_is_gone_leaves_the_store_and_a_site_page_stays() {
     fs::write(from.join("a.md"), "The well of Varnelle was filled.").unwrap();
     let ran = read("filled", &from, &dir, "");
     let mut expected = before.clone();
-    expected.extend(["file:a.md", "file:sub/c.html", "file:sub/deeper/d.htm"].map(String::from));
+    expected.extend(
+        [
+            "file:notes/a.md",
+            "file:notes/sub/c.html",
+            "file:notes/sub/deeper/d.htm",
+        ]
+        .map(String::from),
+    );
     assert_eq!(kept(&dir), expected);
     assert!(ran.out.contains(r#""hits":1}"#), "{}", ran.out);
 }
@@ -133,7 +140,7 @@ fn a_file_that_cannot_be_read_as_text_is_said_and_the_others_are_read() {
     ];
     let (from, dir) = (folder(&files), store());
     let ran = read("well", &from, &dir, "");
-    assert_eq!(kept(&dir), ["file:b.txt"]);
+    assert_eq!(kept(&dir), ["file:notes/b.txt"]);
     assert_eq!(
         ran.err,
         "sourcier: a file was not read: invalid UTF-8 byte sequence.\n\
@@ -151,7 +158,7 @@ fn a_link_is_not_followed_out_of_the_folder() {
     std::os::unix::fs::symlink(&outside, from.join("dir")).unwrap();
     let dir = store();
     read("well", &from, &dir, "");
-    assert_eq!(kept(&dir), ["file:a.txt"]);
+    assert_eq!(kept(&dir), ["file:notes/a.txt"]);
 }
 
 #[test]
@@ -171,7 +178,7 @@ fn what_cannot_be_a_reading_is_refused() {
         missing.why
     );
     let both = super::command(
-        "find q --store d --from https://a.test/ --from-folder f"
+        "find q --store d --from https://a.test/ --from-folder f --name n"
             .split(' ')
             .map(Into::into),
     );

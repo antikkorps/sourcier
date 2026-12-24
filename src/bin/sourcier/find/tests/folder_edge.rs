@@ -12,7 +12,7 @@ fn what_is_no_longer_a_file_of_the_folder_is_not_opened() {
     let outside = folder(&[("secret.txt", b"A secret well.")]);
     let from = folder(&[("a.txt", b"A well."), ("sub/b.txt", b"A well.")]);
     assert_eq!(load(&from, "a.txt", 100).unwrap(), b"A well.");
-    // Swapped after the walk saw a file: for a link, then its folder too.
+    // Swapped after the walk saw a file:notes/ for a link, then its folder too.
     fs::remove_file(from.join("a.txt")).unwrap();
     symlink(outside.join("secret.txt"), from.join("a.txt")).unwrap();
     fs::remove_dir_all(from.join("sub")).unwrap();
@@ -35,7 +35,7 @@ fn a_file_the_store_refuses_is_one_file_not_read() {
     let (from, dir) = (folder(&files), store());
     let ran = read("well", &from, &dir, "");
     assert_eq!(ran.code, 0, "{}", ran.why);
-    assert_eq!(kept(&dir), ["file:a.txt", "file:z.txt"]);
+    assert_eq!(kept(&dir), ["file:notes/a.txt", "file:notes/z.txt"]);
     assert!(
         ran.err
             .starts_with("sourcier: a file was not read: the title is 70000 bytes long"),
@@ -57,7 +57,7 @@ fn a_file_that_fails_stays_as_the_store_had_it() {
     read("well", &from, &dir, "");
     fs::write(from.join("a.txt"), b"caf\xe9").unwrap();
     let ran = read("well", &from, &dir, "");
-    assert_eq!(kept(&dir), ["file:a.txt", "file:b.txt"]);
+    assert_eq!(kept(&dir), ["file:notes/a.txt", "file:notes/b.txt"]);
     assert!(ran.out.contains(r#""text":"A well.""#), "{}", ran.out);
 }
 
@@ -140,7 +140,7 @@ fn the_time_budget_stops_the_reading_between_two_files() {
     ];
     let (from, dir) = (folder(&files), store());
     let words = format!(
-        "find|well|--from-folder|{}|--budget-seconds|5",
+        "find|well|--from-folder|{}|--name|notes|--budget-seconds|5",
         from.display()
     );
     let args = words.split('|').map(Into::into);
@@ -162,5 +162,5 @@ fn the_time_budget_stops_the_reading_between_two_files() {
         err.ends_with("2 left unread: the time budget ran out.\n"),
         "{err}"
     );
-    assert_eq!(kept(&dir), ["file:a.txt"]);
+    assert_eq!(kept(&dir), ["file:notes/a.txt"]);
 }

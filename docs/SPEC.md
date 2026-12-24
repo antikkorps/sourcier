@@ -1029,7 +1029,7 @@ writing the whole file at each commit holds at that size.
    a caller that decides it asks for every place. The cost is
    one table of the texts when the store is opened, in proportion to it.
 9. **A folder of the machine is read like a site** (issue 74), with
-   `--from-folder PATH` in place of `--from`. Its regular files are read
+   `--from-folder PATH --name NAME` in place of `--from`. Its regular files are read
    in the order of their paths, byte by byte: `.txt` and `.md` as literal
    text, `.html` and `.htm` as HTML, nothing else; PDF files are said,
    since reading PDFs is a later stage. No link is followed and no name
@@ -1039,11 +1039,15 @@ writing the whole file at each commit holds at that size.
    the reading. The limits of a page hold for a file; `--pages` bounds the
    files tried when given, the time budget is checked before each file,
    and a walk that sees more than 100,000 entries is refused: the time is
-   bounded. A file's address is `file:` and its path under the folder,
-   never the folder's own path: the store says nothing of the machine and
-   moves with its folder. A store therefore holds one folder, and a whole
-   reading makes its `file:` addresses those of the folder given: a file
-   gone leaves the store, and the pages of sites stay. A reading stopped
+   bounded. A file's address is `file:`, the name the reader gave the
+   folder, and the file's path under it, never the folder's own path: the
+   store says nothing of the machine and moves with its folders. The name
+   is plain (letters, digits, `-`, `_`) so that no address can read as a
+   path or as another name's. A store holds several folders, one a name,
+   asked together: a question may find its first passage in one and its
+   second in another. A whole reading makes the addresses under its name
+   those of the folder given: a file gone leaves the store, and the other
+   names and the pages of sites stay. A reading stopped
    by a bound, or that could not list a sub-folder, proves nothing gone
    and removes nothing. A file that fails, at extraction or at the store,
    is said without its name and stays as it was, as a page that only

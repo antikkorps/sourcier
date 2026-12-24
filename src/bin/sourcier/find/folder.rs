@@ -51,7 +51,10 @@ impl<'a, E: Write> Reading<'a, E> {
     /// refuses, stays as the store had it, like a page that only failed,
     /// and is said without its name.
     fn one(&mut self, place: &str, kind: PageKind) -> Result<(), Failure> {
-        let (limits, address) = (self.f.limits.extract, format!("file:{place}"));
+        let (limits, address) = (
+            self.f.limits.extract,
+            format!("file:{}/{place}", self.f.name),
+        );
         let doc = load(self.folder, place, limits.page).and_then(|bytes| {
             let doc = extract_with_kind(&bytes, &address, self.time, limits, kind, None);
             doc.map_err(|e| Failure::from(e).1)
@@ -104,10 +107,11 @@ impl<'a, E: Write> Reading<'a, E> {
     }
 }
 
-/// The store's files are the folder's: what the walk did not find leaves.
-/// How many did.
-fn forget(writer: &mut Writer, found: &BTreeSet<String>) -> usize {
-    let gone = |url: &&str| url.starts_with("file:") && !found.contains(*url);
+/// The store's files under this name are the folder's: what the walk did
+/// not find leaves. How many did.
+fn forget(writer: &mut Writer, name: &str, found: &BTreeSet<String>) -> usize {
+    let ours = format!("file:{name}/");
+    let gone = |url: &&str| url.starts_with(&ours) && !found.contains(*url);
     let gone: Vec<String> = writer.urls().filter(gone).map(str::to_owned).collect();
     gone.iter().for_each(|url| writer.remove(url));
     gone.len()
@@ -150,7 +154,7 @@ pub fn files(
     // Only a whole walk, read to its end, proves a file is gone.
     let whole = stop.is_none() && found.closed == 0;
     let gone = if whole {
-        forget(&mut r.writer, &r.addresses)
+        forget(&mut r.writer, &f.name, &r.addresses)
     } else {
         0
     };
