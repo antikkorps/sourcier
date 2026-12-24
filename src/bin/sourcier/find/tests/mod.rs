@@ -3,6 +3,7 @@ mod chains;
 mod folder;
 mod folder_edge;
 mod folder_names;
+mod folder_swap;
 mod no_text;
 mod reading;
 mod same;

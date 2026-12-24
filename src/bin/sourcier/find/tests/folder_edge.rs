@@ -2,7 +2,7 @@
 //! gone, or too many for the time given.
 use super::folder::{folder, kept, read};
 use super::*;
-use crate::find::walk::load;
+use crate::find::walk::{Miss, load};
 use std::{fs, time::Duration};
 
 #[cfg(unix)]
@@ -11,17 +11,17 @@ fn what_is_no_longer_a_file_of_the_folder_is_not_opened() {
     use std::os::unix::fs::symlink;
     let outside = folder(&[("secret.txt", b"A secret well.")]);
     let from = folder(&[("a.txt", b"A well."), ("sub/b.txt", b"A well.")]);
-    assert_eq!(load(&from, "a.txt", 100).unwrap(), b"A well.");
-    // Swapped after the walk saw a file:notes/ for a link, then its folder too.
+    let home = fs::canonicalize(&from).unwrap();
+    assert_eq!(load(&home, "a.txt", 100).unwrap(), b"A well.");
+    // Swapped after the walk saw a file: for a link, then its folder too.
     fs::remove_file(from.join("a.txt")).unwrap();
     symlink(outside.join("secret.txt"), from.join("a.txt")).unwrap();
     fs::remove_dir_all(from.join("sub")).unwrap();
     symlink(&outside, from.join("sub")).unwrap();
     fs::write(outside.join("b.txt"), "Another secret.").unwrap();
-    let gone = Err("it is no longer a file of the folder".to_owned());
-    assert_eq!(load(&from, "a.txt", 100), gone);
-    assert_eq!(load(&from, "sub/b.txt", 100), gone);
-    assert_eq!(load(&from, "nowhere.txt", 100), gone);
+    for place in ["a.txt", "sub/b.txt", "nowhere.txt"] {
+        assert_eq!(load(&home, place, 100), Err(Miss::Gone), "{place}");
+    }
 }
 
 #[test]

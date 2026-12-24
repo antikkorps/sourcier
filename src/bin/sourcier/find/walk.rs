@@ -5,7 +5,7 @@ use sourcier::PageKind;
 use std::{
     ffi::OsStr,
     fs::{self, File, FileType, Metadata},
-    io::Read,
+    io::{ErrorKind, Read},
     path::Path,
 };
 
@@ -103,34 +103,55 @@ fn same(open: &Metadata, there: &Metadata) -> bool {
     open.is_file() && (open.dev(), open.ino()) == (there.dev(), there.ino())
 }
 
+// Without an identity to compare, only the kind is checked: weaker, and
+// said in the output document.
 #[cfg(not(unix))]
 fn same(open: &Metadata, there: &Metadata) -> bool {
     open.is_file() && there.is_file()
 }
 
-/// The bytes of the file at `place`, up to one past `limit`. The walk saw
-/// a regular file there; a folder being rewritten may hold a link by now.
-/// So what was opened must be the file that stands, under the folder's
-/// real path, where the opened path really leads.
-pub fn load(root: &Path, place: &str, limit: usize) -> Result<Vec<u8>, String> {
-    let gone = || "it is no longer a file of the folder".to_owned();
-    let path = root.join(place);
-    if !fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
-        return Err(gone());
+/// Why a file the walk found gave no bytes.
+#[derive(Debug, PartialEq)]
+pub enum Miss {
+    /// Nothing, a link or something else stands where the file was.
+    Gone,
+    Unread(String),
+}
+
+impl std::fmt::Display for Miss {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Miss::Gone => f.write_str("it is no longer a file of the folder"),
+            Miss::Unread(why) => write!(f, "cannot read the input file ({why})"),
+        }
     }
-    let file = File::open(&path).map_err(|_| gone())?;
-    let real = fs::canonicalize(&path).map_err(|_| gone())?;
-    let inside = fs::canonicalize(root).is_ok_and(|home| real.starts_with(home));
+}
+
+/// The bytes of the file at `place`, up to one past `limit`. `home` is the
+/// folder's real path, taken once when the reading began. The walk saw a
+/// regular file there; a folder being rewritten may hold a link by now, or
+/// be one. So what was opened must be the file that stands, under `home`,
+/// where the opened path really leads.
+pub fn load(home: &Path, place: &str, limit: usize) -> Result<Vec<u8>, Miss> {
+    let path = home.join(place);
+    if !fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
+        return Err(Miss::Gone);
+    }
+    let file = File::open(&path).map_err(|e| match e.kind() {
+        ErrorKind::NotFound => Miss::Gone,
+        _ => Miss::Unread(e.to_string()),
+    })?;
+    let real = fs::canonicalize(&path).map_err(|_| Miss::Gone)?;
     let stands = match (file.metadata(), fs::symlink_metadata(&real)) {
         (Ok(open), Ok(there)) => same(&open, &there),
         _ => false,
     };
-    if !inside || !stands {
-        return Err(gone());
+    if !real.starts_with(home) || !stands {
+        return Err(Miss::Gone);
     }
     let mut bytes = Vec::new();
     let mut limited = file.take((limit as u64).saturating_add(1));
     let read = limited.read_to_end(&mut bytes);
-    read.map_err(|e| format!("cannot read the input file ({e})"))?;
+    read.map_err(|e| Miss::Unread(e.to_string()))?;
     Ok(bytes)
 }

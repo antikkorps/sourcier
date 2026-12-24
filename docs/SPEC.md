@@ -976,13 +976,14 @@ writing the whole file at each commit holds at that size.
 
 #### The command (second part of 4c; decided on the plan of issue 58)
 
-`sourcier find QUERY --store DIR [--from URL]` joins the two halves.
+`sourcier find QUERY --store DIR [--from URL | --from-folder PATH --name NAME]`
+joins the two halves.
 
 1. **Reading, then asking.** With `--from`, pages are read from that URL
    by the exploration of stage 4b, each handed to the store as extraction
    gave it, and committed together at the end. Then the query is asked of
-   the store as committed. Without `--from` the command only asks, and
-   touches no network.
+   the store as committed. Without `--from` the command touches no
+   network; without it and without `--from-folder` (rule 9) it only asks.
 2. **The reading does not look at the query.** Pages are tried oldest
    first: the starting page, its links in page order, then theirs. Which
    link is worth following for a question is not decided by this tool.
@@ -1002,7 +1003,8 @@ writing the whole file at each commit holds at that size.
 5. **A page that fails does not fail the reading**; it is said on standard
    error. A reading that gave no page fails, commits nothing, and leaves
    the store as it was. A store that refuses a page (a limit passed) stops
-   the reading the same way.
+   the reading of a site the same way; in a folder it is one file not read
+   (rule 9).
 6. **Output**: its own schema, `sourcier-find-v2`, described in
    [the output document](OUTPUT.md): one line for the search, one per
    distinct text, with the score, the number of other passages that hold
@@ -1034,7 +1036,8 @@ writing the whole file at each commit holds at that size.
    text, `.html` and `.htm` as HTML, nothing else; PDF files are said,
    since reading PDFs is a later stage. No link is followed and no name
    starting with a dot is read; a file is read only if, once opened, it
-   is still a regular file standing under the folder's real path, so
+   is still a regular file standing under the folder's real path as it
+   was when the reading began, so
    nothing outside the folder is read even when the folder changes during
    the reading. The limits of a page hold for a file; `--pages` bounds the
    files tried when given, the time budget is checked before each file,
@@ -1051,7 +1054,9 @@ writing the whole file at each commit holds at that size.
    by a bound, or that could not list a sub-folder, proves nothing gone
    and removes nothing. A file that fails, at extraction or at the store,
    is said without its name and stays as it was, as a page that only
-   failed; the others are read. Nothing asks the network. Links between
+   failed; the others are read. A file that is no longer there when its
+   turn comes is gone like any other. A name that is not UTF-8, of a file
+   or of a sub-folder, has no address and is not read. Nothing asks the network. Links between
    files are not followed and not kept in this part.
 
 The program depends on `indexall`; the library does not.

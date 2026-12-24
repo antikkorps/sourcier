@@ -46,7 +46,10 @@ fn a_reading_under_a_name_touches_no_other_name() {
 #[test]
 fn a_folder_is_read_under_a_name_made_of_plain_signs() {
     let parsed = |words: &str| command(words.split(' ').map(Into::into)).err();
-    let name = Some("--name must be 1 to 64 letters, digits, - or _".to_owned());
+    let name = Some(
+        "--name must be 1 to 64 letters, digits, - or _, and begin with a letter or a digit"
+            .to_owned(),
+    );
     assert_eq!(
         parsed("find q --store d --from-folder f"),
         Some("--from-folder requires --name".into())

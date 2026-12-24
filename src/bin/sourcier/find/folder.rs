@@ -2,12 +2,12 @@
 //! in the order of their paths, handed to the store, committed together.
 //! Nothing here asks the network, and no path of the machine is kept: a
 //! file's address is its place under the folder.
-use super::walk::{Found, load, walk};
+use super::walk::{Found, Miss, load, walk};
 use super::{Find, read::hand_over, store};
 use crate::Failure;
 use indexall::{Settings, Writer};
 use sourcier::{PageKind, extract_with_kind};
-use std::{collections::BTreeSet, io::Write, path::Path, time::Duration};
+use std::{collections::BTreeSet, fs, io::Write, path::Path, time::Duration};
 
 #[derive(Default)]
 struct Count {
@@ -48,18 +48,22 @@ impl<'a, E: Write> Reading<'a, E> {
     }
 
     /// One file into the store. A file that fails, or that the store
-    /// refuses, stays as the store had it, like a page that only failed,
-    /// and is said without its name.
+    /// refuses, stays as the store had it, like a page that only failed;
+    /// one that is no longer there is not kept from leaving. Either is
+    /// said without its name.
     fn one(&mut self, place: &str, kind: PageKind) -> Result<(), Failure> {
         let (limits, address) = (
             self.f.limits.extract,
             format!("file:{}/{place}", self.f.name),
         );
-        let doc = load(self.folder, place, limits.page).and_then(|bytes| {
+        let bytes = load(self.folder, place, limits.page);
+        if bytes != Err(Miss::Gone) {
+            self.addresses.insert(address.clone());
+        }
+        let doc = bytes.map_err(|miss| miss.to_string()).and_then(|bytes| {
             let doc = extract_with_kind(&bytes, &address, self.time, limits, kind, None);
             doc.map_err(|e| Failure::from(e).1)
         });
-        self.addresses.insert(address);
         let kept = match doc {
             Ok(doc) => match hand_over(&mut self.writer, &doc) {
                 Ok(()) => Ok(doc.passages.is_empty()),
@@ -68,19 +72,24 @@ impl<'a, E: Write> Reading<'a, E> {
             },
             Err(why) => Err(why),
         };
+        self.count(kept);
+        Ok(())
+    }
+
+    fn count(&mut self, kept: Result<bool, String>) {
         match kept {
-            Ok(empty) if empty => {
-                let _ = writeln!(self.err, "sourcier: a file holds no text.");
-                self.count.without_text += 1;
+            Ok(empty) => {
+                if empty {
+                    let _ = writeln!(self.err, "sourcier: a file holds no text.");
+                }
+                self.count.without_text += usize::from(empty);
                 self.count.read += 1;
             }
-            Ok(_) => self.count.read += 1,
             Err(why) => {
                 let _ = writeln!(self.err, "sourcier: a file was not read: {why}.");
                 self.count.failed += 1;
             }
         }
-        Ok(())
     }
 
     /// The files in their order, until the bound on files or on time.
@@ -148,20 +157,21 @@ pub fn files(
 ) -> Result<(), Failure> {
     // The store is taken first: a busy one costs no reading.
     let writer = Writer::open(&f.store, settings).map_err(store)?;
-    let found = walk(folder)?;
-    let mut r = Reading::new(f, folder, time, writer, err);
+    // The folder's real path, once: what it becomes later is not followed.
+    let home = fs::canonicalize(folder);
+    let home = home.map_err(|e| Failure(1, format!("cannot read the folder ({e})")))?;
+    let found = walk(&home)?;
+    let mut r = Reading::new(f, &home, time, writer, err);
     let stop = r.all(&found, elapsed)?;
     // Only a whole walk, read to its end, proves a file is gone.
     let whole = stop.is_none() && found.closed == 0;
-    let gone = if whole {
-        forget(&mut r.writer, &f.name, &r.addresses)
-    } else {
-        0
+    let gone = match whole {
+        true => forget(&mut r.writer, &f.name, &r.addresses),
+        false => 0,
     };
+    summary(r.err, &found, &r.count, stop);
     if r.count.read + gone == 0 {
         return Err(Failure(3, "no file of the folder was read".into()));
     }
-    r.writer.commit().map_err(store)?;
-    summary(r.err, &found, &r.count, stop);
-    Ok(())
+    r.writer.commit().map_err(store)
 }

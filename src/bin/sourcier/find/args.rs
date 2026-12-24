@@ -57,12 +57,16 @@ fn name(o: &mut args::Options, folder: bool) -> Usage<String> {
         n.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
     };
+    let begins = |n: &str| n.as_bytes()[0].is_ascii_alphanumeric();
     match (o.remove("--name"), folder) {
         (None, false) => Ok(String::new()),
         (None, true) => Err("--from-folder requires --name".into()),
         (Some(_), false) => Err("--name is only valid with --from-folder".into()),
-        (Some(n), true) if (1..=64).contains(&n.len()) && plain(&n) => Ok(n),
-        _ => Err("--name must be 1 to 64 letters, digits, - or _".into()),
+        (Some(n), true) if (1..=64).contains(&n.len()) && plain(&n) && begins(&n) => Ok(n),
+        _ => Err(
+            "--name must be 1 to 64 letters, digits, - or _, and begin with a letter or a digit"
+                .into(),
+        ),
     }
 }
 
@@ -86,13 +90,12 @@ fn find(rest: impl Iterator<Item = OsString>) -> Usage<Find> {
     let (mode, each) = shape(&mut o)?;
     let hits = hits(&mut o)?;
     let (from, folder, name) = origins(&mut o)?;
+    let query = operand.into_string();
+    let query = query.map_err(|_| "find requires a UTF-8 query")?;
+    let store = text(&mut o, "--store")?.ok_or("find requires --store")?;
     Ok(Find {
-        query: operand
-            .into_string()
-            .map_err(|_| "find requires a UTF-8 query")?,
-        store: text(&mut o, "--store")?
-            .ok_or("find requires --store")?
-            .into(),
+        query,
+        store: store.into(),
         from,
         folder,
         name,
