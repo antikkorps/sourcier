@@ -89,23 +89,25 @@ fn follow(reader: Option<Reader>, part: &str, was: usize, pending: usize) -> Opt
     }
 }
 
+fn tokenizer(depth: usize) -> Tokenizer<Monitor> {
+    let monitor = Monitor {
+        builder: TreeBuilder::new(Tree::new(depth), Default::default()),
+        text: Cell::new(false),
+        complete: Cell::new(false),
+    };
+    let opts = TokenizerOpts {
+        discard_bom: false,
+        ..Default::default()
+    };
+    Tokenizer::new(monitor, opts)
+}
+
 pub fn parse(
     bytes: &[u8],
     limits: Limits,
     codec: &'static encoding_rs::Encoding,
 ) -> Result<Vec<Node>, ExtractError> {
-    let monitor = Monitor {
-        builder: TreeBuilder::new(Tree::new(limits.depth), Default::default()),
-        text: Cell::new(false),
-        complete: Cell::new(false),
-    };
-    let parser = Tokenizer::new(
-        monitor,
-        TokenizerOpts {
-            discard_bom: false,
-            ..Default::default()
-        },
-    );
+    let parser = tokenizer(limits.depth);
     let queue = BufferQueue::default();
     let (mut pending, mut reader) = (0, None);
     crate::encoding::decode(bytes, codec, |mut bytes| {

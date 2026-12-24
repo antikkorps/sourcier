@@ -28,7 +28,7 @@ enum State {
     Closed,
 }
 
-/// The attributes started since the `<` that created the reader.
+/// The attributes started since the last `<` that could open a tag.
 #[derive(Default)]
 pub(crate) struct Reader {
     state: State,
@@ -38,6 +38,10 @@ pub(crate) struct Reader {
 impl Reader {
     pub(crate) fn read(&mut self, ch: char) {
         let (next, starts) = step(self.state, ch);
+        if next == State::Open {
+            // The parser gave up what came before without reporting it.
+            self.count = 0;
+        }
         self.state = next;
         self.count += usize::from(starts);
     }
@@ -48,6 +52,9 @@ fn step(state: State, ch: char) -> (State, bool) {
     use State::*;
     let space = matches!(ch, ' ' | '\t' | '\n' | '\x0c' | '\r');
     let next = match (state, ch) {
+        // `<<` is a `<` of text then a tag; `</>` is dropped in silence.
+        (Open | Closed, '<') => Open,
+        (Open | EndOpen, '>') => Closed,
         (Closed | Other, _) => state,
         (Open, '/') => EndOpen,
         (Open | EndOpen, _) if ch.is_ascii_alphabetic() => TagName,

@@ -2,7 +2,7 @@ use super::Reader;
 use html5ever::tokenizer::{
     BufferQueue, Token, TokenSink, TokenSinkResult, Tokenizer, TokenizerOpts,
 };
-use std::cell::Cell;
+use std::cell::RefCell;
 
 fn count(tag: &str) -> usize {
     let mut reader = Reader::default();
@@ -50,50 +50,59 @@ fn nothing_counts_after_the_tag_ends() {
     assert_eq!(count("<p a>b c d"), 1);
 }
 
-/// The attributes the parser itself finds on the first tag of `html`.
-struct First(Cell<Option<usize>>);
+#[test]
+fn a_less_than_sign_where_no_tag_is_open_starts_the_count_again() {
+    assert_eq!(count("<<p a b>"), 2);
+    assert_eq!(count("</><p a b>"), 2);
+    assert_eq!(count("<p a b c></><p d>"), 1);
+    assert_eq!(count("<p a<b c>"), 2);
+    assert_eq!(count("<!-- <p a b>"), 0);
+}
 
-impl TokenSink for First {
+/// The attributes the parser itself finds on each tag of `html`.
+struct Tags(RefCell<Vec<usize>>);
+
+impl TokenSink for Tags {
     type Handle = ();
     fn process_token(&self, token: Token, _: u64) -> TokenSinkResult<()> {
-        if let Token::TagToken(tag) = token
-            && self.0.get().is_none()
-        {
-            self.0.set(Some(tag.attrs.len()));
+        if let Token::TagToken(tag) = token {
+            self.0.borrow_mut().push(tag.attrs.len());
         }
         TokenSinkResult::Continue
     }
 }
 
-fn parsed(html: &str) -> Option<usize> {
-    let parser = Tokenizer::new(First(Cell::new(None)), TokenizerOpts::default());
+fn parsed(html: &str) -> Vec<usize> {
+    let parser = Tokenizer::new(Tags(RefCell::default()), TokenizerOpts::default());
     let queue = BufferQueue::default();
     queue.push_back(html.into());
     let _ = parser.feed(&queue);
     parser.end();
-    parser.sink.0.get()
+    parser.sink.0.take()
 }
 
+// `#` becomes the serial: a word inside a value is a name when the
+// quotes around it are read as characters.
+const VALUES: [&str; 12] = [
+    "",
+    "=v#",
+    "=\"v w#\"",
+    "='v w#'",
+    "= x#",
+    "=\"a>b\"",
+    "='a\"b'",
+    "=a\"b#",
+    "==x#",
+    "=",
+    "= 'q#' ",
+    "=a'b#",
+];
+
 /// A tag written from pieces drawn by a fixed sequence: names never repeat,
-/// since the parser drops an attribute named twice after paying for it.
+/// since the parser drops an attribute named twice and the reader, which
+/// compares no names, counts it.
 fn drawn(seed: &mut u64, serial: &mut usize) -> String {
-    const JOINS: [&str; 7] = [" ", "", "/", "\t", "\n ", " / ", "  "];
-    // `#` becomes the serial: a word inside a value is a name when the
-    // quotes around it are read as characters.
-    const VALUES: [&str; 12] = [
-        "",
-        "=v#",
-        "=\"v w#\"",
-        "='v w#'",
-        "= x#",
-        "=\"a>b\"",
-        "='a\"b'",
-        "=a\"b#",
-        "==x#",
-        "=",
-        "= 'q#' ",
-        "=a'b#",
-    ];
+    const JOINS: [&str; 10] = [" ", "", "/", "\t", "\n ", " / ", "  ", "\r", "\r\n", "\x0c"];
     let mut draw = |n: usize| {
         *seed = seed
             .wrapping_mul(6364136223846793005)
@@ -115,8 +124,45 @@ fn the_count_is_the_parsers_on_drawn_tags() {
     let (mut seed, mut serial) = (7, 0);
     for _ in 0..5000 {
         let tag = drawn(&mut seed, &mut serial);
-        if let Some(attributes) = parsed(&tag) {
+        if let Some(&attributes) = parsed(&tag).first() {
             assert_eq!(count(&tag), attributes, "{tag:?}");
         }
+    }
+}
+
+fn refused(page: &str, attributes: usize) -> bool {
+    let limits = crate::Limits {
+        attributes,
+        links: 10000,
+        depth: 64,
+        page: 1 << 20,
+        url: 6,
+        passage: 64,
+    };
+    let read = crate::tokens::parse(page.as_bytes(), limits, encoding_rs::UTF_8);
+    matches!(read, Err(crate::ExtractError::TooManyAttributes))
+}
+
+/// Whole pages through the code that feeds the reader: what stands before a
+/// tag must not hide it, and the limit falls where the parser counts.
+#[test]
+fn a_page_is_refused_exactly_over_its_largest_tag() {
+    const BEFORE: [&str; 14] = [
+        "", "<", "</>", "<3", "x", "<!>", "< ", "<<", "</></>", "\r", "<!--c-->", "</ >", "</",
+        "<!--",
+    ];
+    let (mut seed, mut serial) = (11, 0);
+    for _ in 0..2000 {
+        let mut page = String::new();
+        for _ in 0..3 {
+            page += BEFORE[(seed >> 40) as usize % BEFORE.len()];
+            page += &drawn(&mut seed, &mut serial);
+        }
+        let most = parsed(&page).into_iter().max().unwrap_or(0);
+        assert!(!refused(&page, most.max(1)), "{page:?} holds {most}");
+        assert!(
+            most < 2 || refused(&page, most - 1),
+            "{page:?} holds {most}"
+        );
     }
 }

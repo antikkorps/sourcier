@@ -62,9 +62,9 @@ passages, in the order of the page.
 
 ### Input, more precisely
 
-- Sizes are counted in bytes. The caller gives five limits: the page, the
-  URL, a passage, the depth of nesting of elements, and the number of
-  attributes of a single tag. Depth counts elements as the parser builds them, the ones it adds
+- The caller gives five limits: the page, the URL and a passage, counted in
+  bytes, the depth of nesting of elements, and the number of attributes of
+  a single tag. Depth counts elements as the parser builds them, the ones it adds
   itself included: `html` is at depth 1, so a paragraph directly in the body
   is at depth 3. A limit of zero, or a
   passage limit under 4 bytes (the longest character), is an error.

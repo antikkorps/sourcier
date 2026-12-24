@@ -25,7 +25,50 @@ fn quoted_delimiters() {
 }
 
 #[test]
-fn comments_and_end_tags_start_no_attribute() {
+fn a_stray_less_than_sign_or_empty_end_tag_hides_no_tag() {
+    // The parser reads the first of these as text and drops the second
+    // without a word: the tag that follows is counted from its own `<`.
+    for page in [
+        "<<p a b>ok",
+        "x<<p a b>ok",
+        "</><p a b>ok",
+        "</></><p a b>ok",
+    ] {
+        let read = parse(page.as_bytes(), 1);
+        assert_eq!(read.unwrap_err(), ExtractError::TooManyAttributes, "{page}");
+        assert!(parse(page.as_bytes(), 2).is_ok(), "{page}");
+    }
+}
+
+#[test]
+fn every_line_end_and_form_feed_separates_attributes() {
+    for page in [
+        "<p a\rb>ok",
+        "<p a\r\nb>ok",
+        "<p a\x0cb>ok",
+        "<p a='1'\rb>ok",
+    ] {
+        let read = parse(page.as_bytes(), 1);
+        assert_eq!(
+            read.unwrap_err(),
+            ExtractError::TooManyAttributes,
+            "{page:?}"
+        );
+    }
+    assert_eq!(parse(b"<p a=\"x\"\r\n>ok", 1).unwrap().extracted_text, "ok");
+    assert_eq!(parse(b"<p a=\r\"x y\">ok", 1).unwrap().extracted_text, "ok");
+}
+
+#[test]
+fn an_end_tag_is_counted_like_a_start_tag() {
+    // The parser pays for an end tag's attributes before dropping them.
+    let read = parse(b"<p>ok</p a b>", 1);
+    assert_eq!(read.unwrap_err(), ExtractError::TooManyAttributes);
+    assert_eq!(parse(b"<p>ok</p a b>", 2).unwrap().extracted_text, "ok");
+}
+
+#[test]
+fn comments_and_bare_end_tags_start_no_attribute() {
     for page in [
         &include_bytes!("pages/comment.html")[..],
         include_bytes!("pages/strays.html"),
