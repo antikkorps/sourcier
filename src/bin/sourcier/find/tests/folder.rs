@@ -2,7 +2,7 @@ use super::*;
 use std::fs;
 
 /// A folder of this test alone, with these files written in it.
-fn folder(files: &[(&str, &[u8])]) -> PathBuf {
+pub(super) fn folder(files: &[(&str, &[u8])]) -> PathBuf {
     let dir = store();
     for (name, bytes) in files {
         let path = dir.join(name);
@@ -13,7 +13,7 @@ fn folder(files: &[(&str, &[u8])]) -> PathBuf {
 }
 
 /// `find` on a folder: the network is never there to be asked.
-fn read(query: &str, from: &Path, dir: &Path, more: &str) -> Ran {
+pub(super) fn read(query: &str, from: &Path, dir: &Path, more: &str) -> Ran {
     let from = from.to_str().unwrap();
     find(
         &format!("find|{query}|--from-folder|{from}|--time|7{more}"),
@@ -22,7 +22,7 @@ fn read(query: &str, from: &Path, dir: &Path, more: &str) -> Ran {
     )
 }
 
-fn kept(dir: &Path) -> Vec<String> {
+pub(super) fn kept(dir: &Path) -> Vec<String> {
     let scan = Scan::open(dir, Settings::default().limits).unwrap();
     scan.pages().iter().map(|p| p.url.clone()).collect()
 }
@@ -56,7 +56,7 @@ fn the_files_of_a_folder_are_read_in_path_order_each_by_its_kind() {
     );
     assert_eq!(
         ran.err,
-        "sourcier: a PDF was not read: reading PDFs comes later.\n\
+        "sourcier: PDF files are not read yet.\n\
          sourcier: read 4 files (1 PDF and 1 other not read, 0 failed, 0 without text); none left.\n"
     );
     assert!(
@@ -115,7 +115,8 @@ fn the_bound_on_files_stops_the_reading_and_then_nothing_is_taken_out() {
     fs::remove_file(from.join("sub/c.html")).unwrap();
     let ran = read("well", &from, &dir, "|--pages|2");
     assert!(
-        ran.err.ends_with("0 without text); 1 left unread.\n"),
+        ran.err
+            .ends_with("0 without text); 1 left unread: the file limit was reached.\n"),
         "{}",
         ran.err
     );

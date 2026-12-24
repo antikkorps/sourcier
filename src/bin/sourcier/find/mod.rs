@@ -6,6 +6,7 @@ mod output;
 mod read;
 #[cfg(test)]
 mod tests;
+mod walk;
 
 use crate::Failure;
 use indexall::{Each, Error, Match, Query, Scan, Settings};
@@ -18,6 +19,8 @@ pub struct Find {
     pub from: Option<String>,
     pub folder: Option<PathBuf>,
     pub pages: usize,
+    /// Whether `--pages` was given: a folder is read whole unless it was.
+    pub bounded: bool,
     pub hits: usize,
     pub mode: Match,
     pub each: Each,
@@ -70,7 +73,8 @@ pub fn run<T: ExploreTransport<Error = NetError>>(
         read::pages(&f, from, time()?, &settings, &mut transport(f.timeout), err)?;
     }
     if let Some(folder) = &f.folder {
-        folder::files(&f, folder, time()?, &settings, err)?;
+        let start = std::time::Instant::now();
+        folder::files(&f, folder, time()?, &settings, &|| start.elapsed(), err)?;
     }
     let scan = Scan::open(&f.store, settings.limits).map_err(store)?;
     // A reading refuses such a store when it takes it; asking alone must too,

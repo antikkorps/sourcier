@@ -76,6 +76,7 @@ fn find(rest: impl Iterator<Item = OsString>) -> Usage<Find> {
             .into(),
         from,
         folder,
+        bounded: o.contains_key("--pages"),
         pages: args::number(&mut o, "--pages", 20, 1)?,
         hits,
         mode,

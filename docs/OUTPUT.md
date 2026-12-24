@@ -194,24 +194,35 @@ sourcier find "founded 1432" --store ./records --from-folder ./texts
 
 Files whose names end in `.txt` or `.md` are read as literal text (Markdown
 keeps its signs), `.html` and `.htm` as HTML; any other file is not read,
-and a PDF is said so. Sub-folders are read too. Links are never followed
-and names starting with a dot are left alone, so nothing outside the
-folder is opened. Files are read in the order of their paths, byte by
-byte, at most `--pages` of them, each within the limits of a page.
+and PDF files are said so once. Sub-folders are read too. Links are never
+followed and names starting with a dot are left alone. A file is read only
+if, once opened, it is still a regular file standing under the folder: a
+folder rewritten during the reading cannot make another file be read. Files
+are read in the order of their paths, byte by byte, each within the limits
+of a page: all of them, unless `--pages` bounds their number or
+`--budget-seconds` runs out, and the summary then says how many are left.
 
 A file's address in the store, the `url` of its hits, is `file:` and its
 path under the folder with `/` between names, as written: `file:laws/a.txt`.
 The folder's own path is kept nowhere, so a store moves with its folder
 and says nothing of the machine. A store therefore holds one folder: the
 run makes the store's `file:` addresses those of the folder given. A file
-read again replaces what was kept; a file that is gone leaves the store,
-unless `--pages` stopped the reading before its end, when nothing proves
-it gone. A file that cannot be read (not valid UTF-8, over a limit) is
-said on standard error without its name and stays as the store had it.
-The pages of sites in the same store are not touched. A folder of more
-than 100,000 entries is refused; a run that read no file fails and
-changes nothing. The summary reads
+read again replaces what was kept. A file that is gone leaves the store
+when the reading was whole: not stopped by a bound, and no sub-folder
+closed to it (said as `a sub-folder was not read`); a folder emptied of
+its files empties its part of the store. A file that cannot be read (not
+valid UTF-8, over a limit of extraction or of the store) is said on
+standard error without its name and stays as the store had it, with the
+time it was last read. The pages of sites in the same store are not
+touched. A whole reading of the same folder gives the same store, byte for
+byte; after a reading that stopped early, the next whole one gives it
+again. A folder of more than 100,000 entries is refused; a run that read
+no file and found none gone fails and changes nothing. The summary reads
 `read 4 files (1 PDF and 1 other not read, 0 failed, 0 without text); none left.`
+
+Known limit: a file replaced by a named pipe in the instant between the
+check and the opening would make the reading wait. Nothing is read from
+it; closing that instant needs a dependency this program does not have.
 
 An address that this run did not try keeps what it had: a page no link
 leads to any more is not found out. When no page at all is read, nothing
@@ -276,8 +287,8 @@ then, and what the store held stands.
 | `--store` | required | The directory of the store |
 | `--from` | none | Where the reading of a site starts. Without it or `--from-folder` nothing is read. |
 | `--from-folder` | none | A folder of the machine whose files are read; not with `--from`. |
-| `--pages` | 20 | Page attempts in one reading, failures included; for a folder, files |
-| `--budget-seconds` | 120 | The whole reading, waits included |
+| `--pages` | 20 | Page attempts in one reading of a site, failures included. For a folder: the files tried, every one when not given |
+| `--budget-seconds` | 120 | The whole reading, waits included; for a folder, no file is begun after it |
 | `--hits` | 10 | Hits returned, from 1 to 100: distinct texts, or passages with `--same-text all` |
 | `--same-text` | `one` | `one`: a text the store holds several times comes once, with the count of its other places. `all`: every passage comes. |
 | `--match` | `any` | `any`: a passage holds at least one word or phrase of the query. `all`: every one. |

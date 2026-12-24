@@ -1031,19 +1031,24 @@ writing the whole file at each commit holds at that size.
 9. **A folder of the machine is read like a site** (issue 74), with
    `--from-folder PATH` in place of `--from`. Its regular files are read
    in the order of their paths, byte by byte: `.txt` and `.md` as literal
-   text, `.html` and `.htm` as HTML, nothing else; a PDF is said, since
-   reading PDFs is a later stage. No link is followed and no name starting
-   with a dot is read: nothing outside the folder is opened. The limits of
-   a page hold for a file, `--pages` bounds the files read, and a walk
-   that sees more than 100,000 entries is refused, so the time is bounded.
-   A file's address is `file:` and its path under the folder, never the
-   folder's own path: the store says nothing of the machine and moves with
-   its folder. A store therefore holds one folder, and a run makes its
-   `file:` addresses those of the folder given: a file gone leaves the
-   store when the walk was whole, and the pages of sites stay. A file that
-   fails is said without its name and stays as it was, as a page that only
-   failed. Nothing asks the network. Links between files are not followed
-   and not kept in this part.
+   text, `.html` and `.htm` as HTML, nothing else; PDF files are said,
+   since reading PDFs is a later stage. No link is followed and no name
+   starting with a dot is read; a file is read only if, once opened, it
+   is still a regular file standing under the folder's real path, so
+   nothing outside the folder is read even when the folder changes during
+   the reading. The limits of a page hold for a file; `--pages` bounds the
+   files tried when given, the time budget is checked before each file,
+   and a walk that sees more than 100,000 entries is refused: the time is
+   bounded. A file's address is `file:` and its path under the folder,
+   never the folder's own path: the store says nothing of the machine and
+   moves with its folder. A store therefore holds one folder, and a whole
+   reading makes its `file:` addresses those of the folder given: a file
+   gone leaves the store, and the pages of sites stay. A reading stopped
+   by a bound, or that could not list a sub-folder, proves nothing gone
+   and removes nothing. A file that fails, at extraction or at the store,
+   is said without its name and stays as it was, as a page that only
+   failed; the others are read. Nothing asks the network. Links between
+   files are not followed and not kept in this part.
 
 The program depends on `indexall`; the library does not.
 
