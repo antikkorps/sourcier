@@ -61,7 +61,7 @@ impl Scan {
             read.push(numbered.collect());
         }
         let settings = Settings { accents, limits };
-        let same = same(&pages);
+        let same = same(&pages)?;
         Ok(Self {
             settings,
             pages,
@@ -120,17 +120,19 @@ impl Scan {
 }
 
 /// Per passage in reading order, the first passage with the same text and
-/// the number of passages that hold it.
-fn same(pages: &[Page]) -> Vec<(u32, u32)> {
+/// the number of passages that hold it. A store past what these numbers
+/// hold is refused, not miscounted.
+fn same(pages: &[Page]) -> Result<Vec<(u32, u32)>, Error> {
     let mut first: HashMap<&str, u32> = HashMap::new();
     let mut same: Vec<(u32, u32)> = Vec::new();
     for passage in pages.iter().flat_map(|p| &p.passages) {
-        let at = *first.entry(&passage.text).or_insert(same.len() as u32);
+        let next = u32::try_from(same.len()).map_err(|_| Error::Overflow)?;
+        let at = *first.entry(&passage.text).or_insert(next);
         same.push((at, 0));
         same[at as usize].1 += 1;
     }
     for i in 0..same.len() {
         same[i].1 = same[same[i].0 as usize].1;
     }
-    same
+    Ok(same)
 }

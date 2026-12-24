@@ -22,7 +22,8 @@ def ask(binary, store, question, same):
     )
     if run.returncode != 0:
         raise SystemExit(f"find failed ({run.returncode}) on {question!r}: {run.stderr.strip()}")
-    return [json.loads(line) for line in run.stdout.splitlines()[1:]]
+    # Lines end at "\n" only: a text may hold other line separators as they are.
+    return [json.loads(line) for line in run.stdout.split("\n")[1:] if line]
 
 
 def first(hits, wanted):

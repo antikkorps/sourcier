@@ -124,7 +124,7 @@ results are in `results-one-per-text.jsonl`.
 | 6 | `--same-text all` reproduces the recorded results line for line | holds: the file is identical byte for byte |
 
 The nine questions still outside the first hundred, and the plain questions
-in general (3 of 21 in the first three), are the ranking's business (#65).
+in general (1 of 21 in the first three, 4 in the first ten), are the ranking's business (#65).
 
 Cost, on the three stores (14,976, 17,799 and 41,281 passages), release
 build, five runs each: the time of one query is unchanged within its noise

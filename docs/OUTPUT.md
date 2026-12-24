@@ -216,7 +216,8 @@ on its own line, as `sourcier-find-v1` gave them, each with the `also`
 of its text, which the option does not change; `same_text` in the `search` line says which was asked (`one` or
 `all`). Scores do not depend on it. The place shown is the first one read,
 not a better one: a caller that weighs pages against each other, or must
-know every page that holds a text, asks for `all`. Only the text is compared: the other
+know every page that holds a text, asks for `all`; it gets them within
+`--hits`, so at most 100 lines, and `also` says when there are more. Only the text is compared: the other
 places may differ in `preformatted`, as they do in page and offsets.
 `sourcier-find-v1` had neither key. `score` is a
 whole number of billionths: higher is better, and equal scores keep the

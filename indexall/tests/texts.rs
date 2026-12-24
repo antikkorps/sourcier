@@ -1,4 +1,4 @@
-use indexall::{Counted, Each, Limits, Match, Scan, Settings, Writer};
+use indexall::{Counted, Each, Limits, Match, Page, Scan, Settings, Writer};
 
 mod common;
 use common::{dir, page};
@@ -136,4 +136,44 @@ fn a_text_that_does_not_hold_every_word_is_left_out_with_all_its_places() {
     let texts: Vec<_> = all(Each::Text).iter().map(line).collect();
     assert_eq!(texts, [("https://a.test/part", "comet sun road", 9, 3)]);
     assert_eq!(all(Each::Passage).len(), 4);
+}
+
+#[test]
+fn a_repeated_text_still_weighs_as_often_as_it_is_held() {
+    // `road` is in four passages of eight, whatever is shown: the score a
+    // reviewer computed apart from the code. Counted in one text of five,
+    // it would be 1089231284.
+    let scan = scan();
+    for each in [Each::Text, Each::Passage] {
+        let found = scan.search_texts("road", Match::Any, 1, each).unwrap();
+        assert_eq!(found[0].found.score, 609_969_519);
+    }
+}
+
+#[test]
+fn a_repeated_text_without_every_word_goes_with_all_its_places() {
+    let scan = scan();
+    for each in [Each::Text, Each::Passage] {
+        let found = scan.search_texts("sun lake", Match::All, 10, each).unwrap();
+        let texts: Vec<_> = found.iter().map(line).collect();
+        assert_eq!(texts, [("https://a.test/part", "sun lake", 0, 0)]);
+    }
+}
+
+#[test]
+fn the_place_shown_keeps_its_own_kind_of_passage() {
+    let mut code: Page = page("https://a.test/", &["comet", "comet"]);
+    code.passages[0].preformatted = true;
+    let d = dir();
+    let mut w = Writer::open(&d, &Settings::default()).unwrap();
+    w.replace(code).unwrap();
+    w.commit().unwrap();
+    let scan = Scan::open(&d, Limits::default()).unwrap();
+    let kinds = |each| {
+        let found = scan.search_texts("comet", Match::Any, 10, each).unwrap();
+        let kind = |c: &Counted<'_>| (c.found.passage.preformatted, c.also);
+        found.iter().map(kind).collect::<Vec<_>>()
+    };
+    assert_eq!(kinds(Each::Text), [(true, 1)]);
+    assert_eq!(kinds(Each::Passage), [(true, 1), (false, 1)]);
 }
