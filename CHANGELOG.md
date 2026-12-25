@@ -4,6 +4,15 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- `indexall` no longer follows a pre-existing `passages.tmp` during a commit:
+  a link to `passages.bin` cannot truncate the last committed state. New tests
+  cover model-based writer histories, truncated files, mutations, hard links,
+  symlinks and readers during an interrupted commit. A commit can also return
+  an I/O error when it cannot clear a pre-existing scratch file.
+
+- Store writer locks are released explicitly on drop, including failed opens
+  after locking, so an inherited descriptor cannot leave a later writer busy.
+
 - `find --from-folder PATH --name NAME` reads the files of a folder of the
   machine into the store, with no network: `.txt` and `.md` as text,
   `.html` and `.htm` as HTML, in the order of their paths. A file's address
