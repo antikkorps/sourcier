@@ -5,6 +5,7 @@
 mod check;
 mod file;
 mod format;
+mod lock;
 #[cfg(test)]
 mod malformed_tests;
 #[cfg(test)]
@@ -12,6 +13,7 @@ mod property_tests;
 #[cfg(test)]
 mod robustness_tests;
 mod scan;
+mod scratch;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]

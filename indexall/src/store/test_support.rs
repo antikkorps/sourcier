@@ -2,6 +2,7 @@
 
 use super::{FILE, Page, Passage, Writer};
 use crate::Settings;
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -27,13 +28,44 @@ impl Rng {
     }
 }
 
+/// A unique test directory, with best-effort removal on drop, including during unwinding.
+pub struct TestDir(PathBuf);
+
+impl TestDir {
+    pub fn as_path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Deref for TestDir {
+    type Target = PathBuf;
+
+    fn deref(&self) -> &PathBuf {
+        &self.0
+    }
+}
+
+impl AsRef<Path> for TestDir {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TestDir {
+    fn drop(&mut self) {
+        // A panic can leave a child with the directory open; cleanup is best
+        // effort.
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// A directory this call created and nobody else has.
-pub fn dir() -> PathBuf {
+pub fn dir() -> TestDir {
     loop {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let d = std::env::temp_dir().join(format!("indexall-unit-{}-{n}", std::process::id()));
         match std::fs::create_dir(&d) {
-            Ok(()) => return std::fs::canonicalize(d).unwrap(),
+            Ok(()) => return TestDir(std::fs::canonicalize(d).unwrap()),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(e) => panic!("{e}"),
         }
