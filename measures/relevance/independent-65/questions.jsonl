@@ -1,0 +1,12 @@
+{"id":"g1","site":"garden.example","intent":"Quand fleurit cet iris ?","query":"iris","expected":"Iris fleurit en mai."}
+{"id":"g2","site":"garden.example","intent":"Où pousse ce lotus ?","query":"lotus","expected":"Lotus pousse en bassin."}
+{"id":"g3","site":"garden.example","intent":"De quoi cette rose a-t-elle besoin ?","query":"rose","expected":"Rose réclame du soleil."}
+{"id":"g4","site":"garden.example","intent":"Comment réserver ?","query":"réserver","expected":"Les visiteurs peuvent réserver une promenade guidée chaque samedi matin."}
+{"id":"m1","site":"museum.example","intent":"Quand ouvre la billetterie ?","query":"billetterie","expected":"La billetterie ouvre à midi."}
+{"id":"m2","site":"museum.example","intent":"Le casque est-il obligatoire ?","query":"casque","expected":"Casque obligatoire."}
+{"id":"m3","site":"museum.example","intent":"Combien de temps dure la visite ?","query":"durée visite","expected":"La visite dure exactement trente minutes."}
+{"id":"m4","site":"museum.example","intent":"Comment joindre le guichet ?","query":"contacter","expected":"Contacter la billetterie"}
+{"id":"r1","site":"rail.example","intent":"Quel est le numéro du quai ?","query":"quai","expected":"Quai sept"}
+{"id":"r2","site":"rail.example","intent":"Le vélo est-il inclus ?","query":"tarifs","expected":"Les tarifs incluent le vélo."}
+{"id":"r3","site":"rail.example","intent":"Quand changent les horaires ?","query":"horaires","expected":"Les horaires changent demain."}
+{"id":"r4","site":"rail.example","intent":"Où va la navette ?","query":"destination navette","expected":"La navette dessert le port."}
