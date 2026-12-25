@@ -22,7 +22,12 @@ fn child() {
     };
     let wait = || {
         let mut line = String::new();
-        std::io::stdin().read_line(&mut line).unwrap();
+        // The end of the input is no word to go on: the parent closed it,
+        // which `Child::wait` does before the kill it sent has landed. Read
+        // as "go on", it let a child "killed at Flushed" rename (#82).
+        if std::io::stdin().read_line(&mut line).unwrap() == 0 {
+            std::process::exit(3);
+        }
     };
     if role == "commit" {
         // Commit a second page, stopping at each step until told to go on.
@@ -121,6 +126,22 @@ fn a_commit_killed_at_each_step_leaves_the_old_file_or_the_new_whole() {
             "after {step:?}"
         );
     }
+}
+
+#[test]
+fn a_child_whose_input_closes_goes_no_further() {
+    // The parent of a stopped child may close its input before the child is
+    // gone: `Child::wait` does, and a kill is not instant. An end of input
+    // read as "go on" let the child rename after it was "killed at Flushed"
+    // (#82): the file was whole and new, and the test said it must be old.
+    let d = dir();
+    let old = committed(&d, &[page("old", "there before")]);
+    let (mut child, mut out) = spawn("commit", &d);
+    until(Step::Flushed, &mut child, &mut out);
+    drop(child.stdin.take());
+    let status = child.wait().unwrap();
+    assert!(!status.success(), "the child went on to the end");
+    assert!(std::fs::read(d.join(FILE)).unwrap() == old);
 }
 
 #[test]

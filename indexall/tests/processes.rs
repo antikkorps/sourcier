@@ -22,7 +22,12 @@ fn child() {
     w.replace(page("pending", &["never committed"])).unwrap();
     println!("\nholding");
     let mut line = String::new();
-    std::io::stdin().read_line(&mut line).unwrap();
+    // The end of the input is no word to go on (#82): a parent that kills
+    // this process closes its input before the kill has landed, and ending
+    // well here would read as a writer that was never killed.
+    if std::io::stdin().read_line(&mut line).unwrap() == 0 {
+        std::process::exit(3);
+    }
 }
 
 fn spawn(dir: &std::path::Path) -> (Child, BufReader<std::process::ChildStdout>) {
