@@ -25,6 +25,7 @@ pub use error::Error;
 pub use ln::ln_billionths;
 pub use query::{Match, Query};
 pub use rank::{Hit, rank};
+pub use store::index::{Indexed, IndexedScan, write as write_index};
 pub use store::{Counted, Each, Found, Page, Passage, Scan, Writer};
 pub use words::{Accents, words};
 

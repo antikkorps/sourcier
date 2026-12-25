@@ -5,6 +5,7 @@
 mod check;
 mod file;
 mod format;
+pub mod index;
 mod lock;
 #[cfg(test)]
 mod malformed_tests;
