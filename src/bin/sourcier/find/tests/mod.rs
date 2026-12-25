@@ -4,6 +4,7 @@ mod folder;
 mod folder_edge;
 mod folder_names;
 mod folder_swap;
+mod labels;
 mod no_text;
 mod reading;
 mod same;

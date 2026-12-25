@@ -26,6 +26,8 @@ pub struct Find {
     pub hits: usize,
     pub mode: Match,
     pub each: Each,
+    /// Whether a search demotes the passages that only name their page.
+    pub demote: bool,
     pub time: Option<i64>,
     pub limits: FetchLimits,
     pub timeout: Duration,
@@ -84,6 +86,11 @@ pub fn run<T: ExploreTransport<Error = NetError>>(
     if scan.accents() != settings.accents {
         return Err(store(Error::AccentsDiffer));
     }
+    let scan = if f.demote {
+        scan.demoting_labels()
+    } else {
+        scan
+    };
     let found = scan
         .search_texts(&f.query, f.mode, f.hits, f.each)
         .map_err(asked)?;

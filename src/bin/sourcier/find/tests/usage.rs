@@ -74,6 +74,14 @@ fn usage_errors() {
             "--same-text must be one or all".into(),
         ),
         (
+            "extract f --labels demote",
+            "--labels is only valid for find".into(),
+        ),
+        (
+            "find q --store d --labels drop",
+            "--labels must be keep or demote".into(),
+        ),
+        (
             "extract f --redirects 2",
             "--redirects is only valid for fetch".into(),
         ),

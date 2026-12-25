@@ -43,6 +43,16 @@ fn shape(o: &mut args::Options) -> Usage<(Match, Each)> {
     Ok((mode, each))
 }
 
+/// Whether the passages that only name their page are scored one mean
+/// passage longer (#65, an experiment: kept as they are unless asked).
+fn labels(o: &mut args::Options) -> Usage<bool> {
+    match o.remove("--labels").as_deref() {
+        None | Some("keep") => Ok(false),
+        Some("demote") => Ok(true),
+        _ => Err("--labels must be keep or demote".into()),
+    }
+}
+
 fn hits(o: &mut args::Options) -> Usage<usize> {
     match args::number(o, "--hits", 10, 1)? {
         hits if hits > HITS => Err(format!("--hits must be an integer from 1 to {HITS}")),
@@ -104,6 +114,7 @@ fn find(rest: impl Iterator<Item = OsString>) -> Usage<Find> {
         hits,
         mode,
         each,
+        demote: labels(&mut o)?,
         time,
         limits,
         timeout,
