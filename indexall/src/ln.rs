@@ -28,7 +28,10 @@ fn halvings(p: u128, q: u128) -> (u128, u128) {
 /// `ln(p / q)` in billionths, for `p >= q >= 1`, with no floating point
 /// (docs/SPEC.md, "The same score on every machine").
 pub fn ln_billionths(p: u128, q: u128) -> Result<u64, Error> {
-    if q == 0 || p < q {
+    if q == 0 {
+        return Err(Error::RatioByZero);
+    }
+    if p < q {
         return Err(Error::RatioUnderOne);
     }
     let (e, d) = halvings(p, q);

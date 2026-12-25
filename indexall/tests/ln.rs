@@ -31,3 +31,22 @@ fn a_ratio_under_one_or_a_zero_is_refused() {
     assert!(ln_billionths(3, 10).is_err());
     assert!(ln_billionths(3, 0).is_err());
 }
+
+#[test]
+fn the_errors_say_what_was_wrong_whoever_asked() {
+    // A logarithm of nothing is not "under one"; and a count of passages
+    // is refused by a writer and by a ranking too, not only "for a scan".
+    let zero = indexall::ln_billionths(3, 0).unwrap_err().to_string();
+    assert!(
+        !zero.contains("under one") && zero.contains("zero"),
+        "{zero}"
+    );
+    let under = indexall::ln_billionths(3, 10).unwrap_err().to_string();
+    assert!(under.contains("under one"), "{under}");
+    let many = indexall::Error::TooManyPassages {
+        limit: 2,
+        passages: 3,
+    }
+    .to_string();
+    assert_eq!(many, "3 passages, over the limit of 2");
+}

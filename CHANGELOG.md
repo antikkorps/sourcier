@@ -4,6 +4,15 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- A query over one of its limits is refused for that limit before anything
+  else is looked at, as the spec says: `Scan::search` and
+  `Scan::search_texts` no longer answer with the number of hits asked, nor
+  `rank` with the accent rule, when the query is too long (#76).
+- Two errors say what was wrong whoever asked: too many passages is no
+  longer "for a scan" (a writer and `rank` refuse it too), and a logarithm
+  of `p / 0` is `Error::RatioByZero`, not a ratio "under one". The README
+  no longer says the question-and-site command is missing (#76).
+
 - `indexall` no longer follows a pre-existing `passages.tmp` during a commit:
   a link to `passages.bin` cannot truncate the last committed state. New tests
   cover model-based writer histories, truncated files, mutations, hard links,

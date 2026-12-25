@@ -30,6 +30,8 @@ pub enum Error {
     /// A query read under one accent rule and ranked under the other.
     RulesDiffer,
     RatioUnderOne,
+    /// A logarithm of `p / 0`: no ratio at all, so not one "under one".
+    RatioByZero,
     Overflow,
     /// A page that cannot be kept, with what is wrong with it.
     InvalidPage(&'static str),
@@ -97,15 +99,13 @@ impl fmt::Display for Error {
                 "passage {passage} is {bytes} bytes long, over the limit of {limit}"
             ),
             TooManyPassages { limit, passages } => {
-                write!(
-                    f,
-                    "{passages} passages, over the limit of {limit} for a scan"
-                )
+                write!(f, "{passages} passages, over the limit of {limit}")
             }
             RulesDiffer => {
                 f.write_str("the query was read under another accent rule than the passages")
             }
             RatioUnderOne => f.write_str("a logarithm was asked of a ratio under one"),
+            RatioByZero => f.write_str("a logarithm was asked of a ratio over zero"),
             Overflow => f.write_str("a count is too large to score"),
             other => other.fmt_store(f),
         }
