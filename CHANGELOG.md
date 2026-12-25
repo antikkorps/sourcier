@@ -13,6 +13,10 @@ What a user or contributor would notice, newest first.
 - Store writer locks are released explicitly on drop, including failed opens
   after locking, so an inherited descriptor cannot leave a later writer busy.
 
+- `indexall`'s cost example separates store preparation, repeated queries and
+  fresh-process peak-memory measurements. `measures/cost/measure.py` drives
+  synthetic ordinary and dense stores on Linux with the standard library.
+
 - `find --from-folder PATH --name NAME` reads the files of a folder of the
   machine into the store, with no network: `.txt` and `.md` as text,
   `.html` and `.htm` as HTML, in the order of their paths. A file's address
