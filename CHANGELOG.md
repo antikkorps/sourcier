@@ -4,6 +4,9 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- On the #65 experiment branch only, `SOURCIER_EXPERIMENT_65=A` opts
+  `find` into the trial title penalty. The default is unchanged.
+
 - `find --from-folder PATH --name NAME` reads the files of a folder of the
   machine into the store, with no network: `.txt` and `.md` as text,
   `.html` and `.htm` as HTML, in the order of their paths. A file's address

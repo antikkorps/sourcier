@@ -98,6 +98,7 @@ fn score(
     all: bool,
     total: u64,
     passages: u64,
+    marked: bool,
 ) -> Result<Option<u64>, Error> {
     let (len, counts) = tally;
     let held = counts.iter().filter(|&&f| f > 0).count();
@@ -106,7 +107,7 @@ fn score(
     }
     let mut sum = 0_u64;
     for (f, weight) in counts.iter().zip(weights).filter(|(f, _)| **f > 0) {
-        let part = part(*weight, *f, *len, total, passages)?;
+        let part = part(*weight, *f, *len, total, passages, marked)?;
         sum = sum.checked_add(part).ok_or(Error::Overflow)?;
     }
     Ok(Some(sum))
@@ -121,6 +122,7 @@ pub(crate) fn rank_words<T: Ord>(
     all: bool,
     hits: usize,
     shown: impl Fn(usize) -> bool,
+    marked: &[bool],
 ) -> Result<Vec<Hit>, Error> {
     let singles = singles(clauses);
     let tallies: Vec<_> = passages
@@ -131,7 +133,14 @@ pub(crate) fn rank_words<T: Ord>(
     let weights = weights(&tallies, clauses.len())?;
     let mut best = Vec::new();
     for (passage, tally) in tallies.iter().enumerate().filter(|(i, _)| shown(*i)) {
-        if let Some(score) = score(tally, &weights, all, total, tallies.len() as u64)? {
+        if let Some(score) = score(
+            tally,
+            &weights,
+            all,
+            total,
+            tallies.len() as u64,
+            marked.get(passage).copied().unwrap_or(false),
+        )? {
             keep(&mut best, Hit { passage, score }, hits);
         }
     }
@@ -158,5 +167,6 @@ pub fn rank(
         query.mode == Match::All,
         hits,
         |_| true,
+        &[],
     )
 }

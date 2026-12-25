@@ -9,7 +9,14 @@ pub(crate) fn idf(passages: u64, holding: u64) -> Result<u64, Error> {
 /// One clause's part of a passage's score, in billionths:
 /// `idf × 44 f T / (20 f T + 6 T + 18 L N)`, rounded once, halves up, and one
 /// at least. Asked only of a clause that occurs.
-pub(crate) fn part(idf: u64, f: u64, len: u64, total: u64, passages: u64) -> Result<u64, Error> {
+pub(crate) fn part(
+    idf: u64,
+    f: u64,
+    len: u64,
+    total: u64,
+    passages: u64,
+    marked: bool,
+) -> Result<u64, Error> {
     let [idf, f, len, total, passages] = [idf, f, len, total, passages].map(u128::from);
     let over = || Error::Overflow;
     let ft = f.checked_mul(total).ok_or_else(over)?;
@@ -17,9 +24,10 @@ pub(crate) fn part(idf: u64, f: u64, len: u64, total: u64, passages: u64) -> Res
         .checked_mul(44)
         .and_then(|x| x.checked_mul(ft))
         .ok_or_else(over)?;
+    // Adding the exact mean T/N to L adds 18T, without rounding the mean.
     let denominator = ft
         .checked_mul(20)
-        .and_then(|x| x.checked_add(total.checked_mul(6)?))
+        .and_then(|x| x.checked_add(total.checked_mul(if marked { 24 } else { 6 })?))
         .and_then(|x| x.checked_add(len.checked_mul(passages)?.checked_mul(18)?))
         .ok_or_else(over)?;
     let rounded = numerator

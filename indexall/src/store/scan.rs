@@ -1,3 +1,4 @@
+mod labels;
 use super::{Page, Passage, file, format};
 use crate::rank::{check_hits, rank_words};
 use crate::{Accents, Error, Hit, Limits, Match, Query, Settings, words};
@@ -41,6 +42,7 @@ pub struct Scan {
     /// rather than at every query.
     read: Vec<Vec<u32>>,
     /// Per passage, the first passage with its text and how many hold it.
+    marked: Vec<bool>,
     same: Vec<(u32, u32)>,
 }
 
@@ -67,6 +69,7 @@ impl Scan {
             pages,
             known,
             read,
+            marked: Vec::new(),
             same,
         })
     }
@@ -102,7 +105,14 @@ impl Scan {
         let numbers = |c: &Vec<String>| c.iter().map(number).collect();
         let clauses: Vec<Vec<u32>> = query.clauses().iter().map(numbers).collect();
         let shown = |i: usize| each == Each::Passage || self.same[i].0 as usize == i;
-        let ranked = rank_words(&self.read, &clauses, mode == Match::All, hits, shown)?;
+        let ranked = rank_words(
+            &self.read,
+            &clauses,
+            mode == Match::All,
+            hits,
+            shown,
+            &self.marked,
+        )?;
         let pages = self.pages.iter();
         let all: Vec<_> = pages
             .flat_map(|page| page.passages.iter().map(move |p| (page, p)))

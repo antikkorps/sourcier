@@ -78,7 +78,13 @@ pub fn run<T: ExploreTransport<Error = NetError>>(
         let start = std::time::Instant::now();
         folder::files(&f, folder, time()?, &settings, &|| start.elapsed(), err)?;
     }
-    let scan = Scan::open(&f.store, settings.limits).map_err(store)?;
+    let mut scan = Scan::open(&f.store, settings.limits).map_err(store)?;
+    if std::env::var("SOURCIER_EXPERIMENT_65").as_deref() == Ok("A") {
+        scan.experiment_65(|address| {
+            let url = url::Url::parse(address).ok()?;
+            matches!(url.scheme(), "http" | "https").then(|| url.origin())
+        });
+    }
     // A reading refuses such a store when it takes it; asking alone must too,
     // or the query would be read by one rule and the passages by the other.
     if scan.accents() != settings.accents {
