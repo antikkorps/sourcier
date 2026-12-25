@@ -1,12 +1,31 @@
 """Child-process execution and peak-RSS measurement for the cost driver."""
 import json
+import math
 import os
+import signal
 import subprocess
 import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def kill_and_reap(process):
+    try:
+        os.kill(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    while True:
+        try:
+            _, status, usage = os.wait4(process.pid, 0)
+            process.returncode = os.waitstatus_to_exitcode(status)
+            return usage
+        except ChildProcessError:
+            process.returncode = 1
+            return None
+        except InterruptedError:
+            continue
 
 
 def wait_for_child(process, timeout):
@@ -20,14 +39,14 @@ def wait_for_child(process, timeout):
             process.returncode = os.waitstatus_to_exitcode(status)
             return status, usage
         if time.monotonic() >= deadline:
-            process.kill()
-            _, status, usage = os.wait4(process.pid, 0)
-            process.returncode = os.waitstatus_to_exitcode(status)
+            kill_and_reap(process)
             raise TimeoutError(f"command timed out after {timeout} seconds")
         time.sleep(0.005)
 
 
 def run_process(args, timeout):
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("timeout must be finite and positive")
     start = time.monotonic_ns()
     with tempfile.TemporaryFile(
         mode="w+t", encoding="utf-8"
@@ -45,12 +64,7 @@ def run_process(args, timeout):
             _, usage = wait_for_child(process, timeout)
         except BaseException:
             if process.returncode is None:
-                process.kill()
-                try:
-                    os.wait4(process.pid, 0)
-                except ChildProcessError:
-                    pass
-                process.returncode = 1
+                kill_and_reap(process)
             raise
         stdout.seek(0)
         output = stdout.read()

@@ -46,8 +46,9 @@ existing file without that flag. Temporary stores are PID-scoped below
 The driver uses only the Python standard library and Linux `os.wait4`:
 `ru_maxrss` is converted from KiB to bytes. There is no portable standard-
 library Rust peak-RSS API, so the driver currently requires Linux. Each child
-has a `--timeout` (120 seconds by default), and stdout/stderr go to temporary
-files so a large series cannot fill a pipe and deadlock the driver. It records
+has a finite, positive `--timeout` (120 seconds by default), and
+stdout/stderr go to temporary files so a large series cannot fill a pipe and
+deadlock the driver. It records
 `commit_us`, `open_us`, `query_us`, wall time, hit count, checksum, file size,
 revision and peak RSS. `series` wall time and RSS describe the whole series
 process; use `query-process` records for fresh-open + one-query memory

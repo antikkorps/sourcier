@@ -6,6 +6,7 @@ Scan::open; `query-process` measures peak RSS of a fresh open + one query.
 """
 import argparse
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -150,8 +151,13 @@ def main():
     args = parse_args()
     if not sys.platform.startswith("linux"):
         raise SystemExit("this measurement driver currently requires Linux ru_maxrss units")
-    if args.runs < 1 or any(size < 1 for size in args.sizes) or args.timeout <= 0:
-        raise SystemExit("sizes, runs and timeout must be positive")
+    if (
+        args.runs < 1
+        or any(size < 1 for size in args.sizes)
+        or not math.isfinite(args.timeout)
+        or args.timeout <= 0
+    ):
+        raise SystemExit("sizes and runs must be positive; timeout must be finite and positive")
     if args.output.exists() and not args.overwrite:
         raise SystemExit(f"refusing to overwrite {args.output}; pass --overwrite")
     args.example = args.example.resolve()
