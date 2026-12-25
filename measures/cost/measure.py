@@ -34,12 +34,12 @@ def parse_args():
 def query_specs(corpus):
     if corpus == "ordinary":
         return [
-            ("rare", "w4999", "any", "passage"),
-            ("tenth", "sun", "any", "passage"),
-            ("every", "the", "any", "passage"),
+            ("single word", "w4999", "any", "passage"),
+            ("every tenth", "sun", "any", "passage"),
+            ("common word", "the", "any", "passage"),
             ("32 words", COMMON, "any", "passage"),
             ("phrase", '"the sun"', "any", "passage"),
-            ("absent", "nowhere", "any", "passage"),
+            ("absent word", "nowhere", "any", "passage"),
             ("all", "the sun", "all", "passage"),
             ("distinct texts", "the", "any", "text"),
         ]

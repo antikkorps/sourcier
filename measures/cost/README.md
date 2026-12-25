@@ -53,8 +53,13 @@ deadlock the driver. It records
 revision and peak RSS. `series` wall time and RSS describe the whole series
 process; use `query-process` records for fresh-open + one-query memory
 measurements. Those fresh-process records cover the first and last query spec
-of each corpus (ordinary `rare` and `distinct texts`; dense `dense any` and
-`dense texts all`), not every query/mode combination.
+of each corpus (ordinary `single word` and `distinct texts`; dense `dense any`
+and `dense texts all`), not every query/mode combination.
 
-See [RESULTS.md](RESULTS.md) for the five-run tables and scaling observations,
+All queries scan every passage. Labels such as `single word`, `common word` and
+`absent word` describe the synthetic text, not selectivity; their costs are
+similar because ranking reads the whole store. The peak-RSS driver is verified
+on Linux only; macOS is not supported by this driver.
+
+See [RESULTS.md](RESULTS.md) for the five-run tables and measurement notes,
 and `results.jsonl` for every raw record.
