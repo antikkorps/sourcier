@@ -1,8 +1,8 @@
 # Cost of `indexall` on synthetic stores
 
-Measured on Linux 6.18.33.2-microsoft-standard-WSL2 x86_64, Intel Core 5 120U (12 logical CPUs), rustc 1.95.0, release profile. Revision `0d4d3c2ec9a5e090d3c9a5b9ae6e4a5e08a8f279`. Five runs per measurement; 270 raw records in `results.jsonl`.
+Measured on Linux 6.18.33.2-microsoft-standard-WSL2 x86_64, Intel Core 5 120U (12 logical CPUs), rustc 1.95.0, release profile. Revision `befe0db07b46505ae9a32105339603911b56c0eb`. Five runs per query measurement and one preparation per store; 276 raw records in `results.jsonl`.
 
-Times are milliseconds. RSS is peak RSS of the named process in MiB. `series` times are query-only after one open; its wall time and RSS describe the whole series process. Memory conclusions use `query-process`, a fresh open + one query.
+Times are milliseconds. RSS is peak RSS of the named process in MiB. `series` times are query-only after one open; its repeats are consecutive samples in fixed order, not independent fresh-process runs. Its wall time and RSS describe the whole series process. Memory conclusions use `query-process`, a fresh open + one query.
 
 ## Store sizes
 
@@ -15,33 +15,44 @@ Times are milliseconds. RSS is peak RSS of the named process in MiB. `series` ti
 | dense | 200000 | 50888922 |
 | dense | 400000 | 101888922 |
 
+## Preparation (one run per store)
+
+| corpus | passages | commit ms | wall ms | peak RSS MiB |
+|---|---:|---:|---:|---:|
+| ordinary | 100000 | 78.252 | 251.238 | 83.9 |
+| ordinary | 200000 | 185.415 | 703.021 | 165.5 |
+| ordinary | 400000 | 4010.483 | 4761.394 | 329.1 |
+| dense | 100000 | 894.230 | 1207.573 | 79.3 |
+| dense | 200000 | 2784.690 | 3175.921 | 156.5 |
+| dense | 400000 | 5137.125 | 6038.496 | 311.0 |
+
 ## Open-only processes
 
 | corpus | passages | median open ms [min, max] | median RSS MiB | max RSS MiB |
 |---|---:|---:|---:|---:|
-| ordinary | 100000 | 230.283 [203.711, 268.630] | 97.4 | 97.4 |
-| ordinary | 200000 | 454.751 [428.614, 664.865] | 192.1 | 192.1 |
-| ordinary | 400000 | 1335.987 [1233.708, 1385.086] | 381.4 | 381.5 |
-| dense | 100000 | 266.769 [225.388, 272.842] | 97.2 | 97.2 |
-| dense | 200000 | 495.315 [426.954, 556.326] | 192.5 | 192.5 |
-| dense | 400000 | 998.114 [887.222, 1318.371] | 383.1 | 383.1 |
+| ordinary | 100000 | 236.490 [223.369, 293.176] | 97.4 | 97.5 |
+| ordinary | 200000 | 501.071 [424.796, 749.957] | 192.1 | 192.2 |
+| ordinary | 400000 | 1068.391 [966.815, 1079.457] | 381.4 | 381.5 |
+| dense | 100000 | 240.015 [220.207, 280.968] | 97.2 | 97.2 |
+| dense | 200000 | 478.834 [466.591, 669.401] | 192.5 | 192.5 |
+| dense | 400000 | 1147.587 [917.424, 1753.533] | 383.1 | 383.1 |
 
 ## Fresh open + one query
 
 | corpus | passages | query | median open ms | median query ms | median RSS MiB | max RSS MiB |
 |---|---:|---|---:|---:|---:|---:|
-| ordinary | 100000 | distinct texts | 250.309 | 6.885 | 97.4 | 97.5 |
-| ordinary | 200000 | distinct texts | 687.453 | 15.607 | 192.1 | 192.1 |
-| ordinary | 400000 | distinct texts | 1166.454 | 37.379 | 381.5 | 381.5 |
-| ordinary | 100000 | rare | 222.075 | 6.138 | 97.3 | 97.4 |
-| ordinary | 200000 | rare | 564.997 | 13.887 | 192.1 | 192.1 |
-| ordinary | 400000 | rare | 958.396 | 30.116 | 381.5 | 381.5 |
-| dense | 100000 | dense any | 319.885 | 109.713 | 101.9 | 102.0 |
-| dense | 200000 | dense any | 584.456 | 236.813 | 201.9 | 202.0 |
-| dense | 400000 | dense any | 1025.588 | 513.529 | 401.8 | 401.8 |
-| dense | 100000 | dense texts all | 298.584 | 60.460 | 102.0 | 102.0 |
-| dense | 200000 | dense texts all | 625.635 | 177.295 | 201.9 | 202.0 |
-| dense | 400000 | dense texts all | 1029.365 | 448.154 | 401.8 | 401.8 |
+| ordinary | 100000 | distinct texts | 222.108 | 5.764 | 97.4 | 97.4 |
+| ordinary | 200000 | distinct texts | 486.739 | 12.736 | 192.1 | 192.2 |
+| ordinary | 400000 | distinct texts | 942.818 | 27.486 | 381.5 | 381.5 |
+| ordinary | 100000 | rare | 230.866 | 5.968 | 97.4 | 97.4 |
+| ordinary | 200000 | rare | 500.985 | 13.554 | 192.1 | 192.1 |
+| ordinary | 400000 | rare | 992.308 | 29.278 | 381.5 | 381.5 |
+| dense | 100000 | dense any | 239.726 | 83.761 | 101.9 | 102.0 |
+| dense | 200000 | dense any | 481.964 | 232.138 | 201.9 | 201.9 |
+| dense | 400000 | dense any | 945.519 | 436.925 | 401.7 | 401.8 |
+| dense | 100000 | dense texts all | 238.699 | 56.913 | 101.9 | 102.0 |
+| dense | 200000 | dense texts all | 484.793 | 175.959 | 201.9 | 201.9 |
+| dense | 400000 | dense texts all | 913.154 | 396.385 | 401.8 | 401.8 |
 
 ## Repeated queries after one open
 
@@ -49,18 +60,18 @@ Each cell is median [minimum, maximum] query time in ms.
 
 | corpus | query | mode | each | 100k | 200k | 400k |
 |---|---|---|---|---:|---:|---:|
-| ordinary | 32 words | any | passage | 83.579 [44.832, 145.542] | 138.175 [108.545, 143.865] | 418.457 [373.547, 559.593] |
-| ordinary | absent | any | passage | 4.761 [4.374, 8.384] | 12.910 [9.110, 18.600] | 19.752 [18.672, 21.965] |
-| ordinary | all | all | passage | 9.325 [7.139, 10.528] | 19.224 [18.372, 27.343] | 40.281 [30.618, 53.978] |
-| ordinary | distinct texts | any | text | 10.007 [4.312, 13.742] | 12.052 [10.200, 16.044] | 25.474 [19.283, 28.146] |
-| ordinary | every | any | passage | 19.778 [5.519, 38.642] | 12.685 [11.151, 14.282] | 35.186 [29.569, 38.664] |
-| ordinary | phrase | any | passage | 16.629 [11.950, 27.087] | 17.541 [15.484, 33.035] | 46.637 [35.100, 140.886] |
-| ordinary | rare | any | passage | 9.397 [5.358, 15.948] | 11.032 [10.036, 14.111] | 28.922 [20.053, 37.625] |
-| ordinary | tenth | any | passage | 5.758 [4.446, 6.578] | 11.909 [9.903, 12.330] | 20.048 [18.626, 26.172] |
-| dense | dense all | all | passage | 110.515 [79.518, 173.300] | 182.245 [163.901, 220.998] | 407.437 [386.111, 495.140] |
-| dense | dense any | any | passage | 157.219 [67.436, 169.468] | 267.951 [250.938, 276.115] | 465.827 [422.894, 496.490] |
-| dense | dense texts all | all | text | 62.130 [59.302, 69.968] | 175.626 [153.822, 211.480] | 423.481 [368.679, 467.080] |
-| dense | dense texts any | any | text | 63.784 [58.960, 82.274] | 155.403 [138.743, 172.445] | 352.356 [294.887, 360.946] |
+| ordinary | 32 words | any | passage | 88.426 [44.195, 110.490] | 154.925 [127.060, 227.813] | 271.666 [218.876, 433.071] |
+| ordinary | absent | any | passage | 3.704 [3.447, 4.373] | 9.016 [8.347, 9.720] | 26.556 [18.483, 37.335] |
+| ordinary | all | all | passage | 6.977 [6.527, 9.484] | 13.384 [11.143, 14.687] | 29.356 [27.548, 49.309] |
+| ordinary | distinct texts | any | text | 4.036 [3.880, 4.814] | 9.550 [8.775, 10.683] | 18.191 [17.610, 19.737] |
+| ordinary | every | any | passage | 4.798 [4.479, 6.895] | 10.058 [9.171, 17.854] | 28.027 [26.240, 30.855] |
+| ordinary | phrase | any | passage | 7.810 [7.131, 25.592] | 16.998 [15.722, 20.384] | 40.996 [35.863, 44.693] |
+| ordinary | rare | any | passage | 3.867 [3.569, 6.793] | 10.333 [8.346, 12.127] | 21.232 [19.108, 28.589] |
+| ordinary | tenth | any | passage | 5.421 [4.815, 5.846] | 8.774 [8.205, 9.577] | 22.200 [19.411, 27.055] |
+| dense | dense all | all | passage | 93.236 [74.407, 119.237] | 193.094 [179.854, 202.518] | 401.601 [290.178, 441.460] |
+| dense | dense any | any | passage | 80.116 [71.695, 93.114] | 194.991 [139.788, 233.499] | 370.939 [281.383, 497.491] |
+| dense | dense texts all | all | text | 62.816 [55.705, 87.712] | 288.001 [152.479, 306.113] | 313.101 [282.138, 382.949] |
+| dense | dense texts any | any | text | 67.945 [52.550, 98.048] | 162.315 [148.025, 221.230] | 335.044 [304.023, 368.983] |
 
 ## Doubling ratios
 
@@ -68,17 +79,17 @@ Ratios are computed from the medians above. A ratio above 2 is called out rather
 
 | corpus | query | 100k→200k | 200k→400k |
 |---|---|---:|---:|
-| ordinary | 32 words (any/passage) | 1.65 | 3.03 |
-| ordinary | absent (any/passage) | 2.71 | 1.53 |
-| ordinary | all (all/passage) | 2.06 | 2.10 |
-| ordinary | distinct texts (any/text) | 1.20 | 2.11 |
-| ordinary | every (any/passage) | 0.64 | 2.77 |
-| ordinary | phrase (any/passage) | 1.05 | 2.66 |
-| ordinary | rare (any/passage) | 1.17 | 2.62 |
-| ordinary | tenth (any/passage) | 2.07 | 1.68 |
-| dense | dense all (all/passage) | 1.65 | 2.24 |
-| dense | dense any (any/passage) | 1.70 | 1.74 |
-| dense | dense texts all (all/text) | 2.83 | 2.41 |
-| dense | dense texts any (any/text) | 2.44 | 2.27 |
+| ordinary | 32 words (any/passage) | 1.75 | 1.75 |
+| ordinary | absent (any/passage) | 2.43 | 2.95 |
+| ordinary | all (all/passage) | 1.92 | 2.19 |
+| ordinary | distinct texts (any/text) | 2.37 | 1.90 |
+| ordinary | every (any/passage) | 2.10 | 2.79 |
+| ordinary | phrase (any/passage) | 2.18 | 2.41 |
+| ordinary | rare (any/passage) | 2.67 | 2.05 |
+| ordinary | tenth (any/passage) | 1.62 | 2.53 |
+| dense | dense all (all/passage) | 2.07 | 2.08 |
+| dense | dense any (any/passage) | 2.43 | 1.90 |
+| dense | dense texts all (all/text) | 4.58 | 1.09 |
+| dense | dense texts any (any/text) | 2.39 | 2.06 |
 
-Fresh-process RSS doubles almost exactly (median ratios 1.97–1.99). Several query-time ratios exceed 2, including ordinary `32 words` at 200k→400k (3.03), ordinary `every` at 200k→400k (2.77), dense `dense texts all` at 100k→200k (2.83), and dense `dense texts any` at both doublings (2.44, 2.27). The ranges are wide, so these are baseline observations, not proof of an algorithmic regression or of a safe optimization target.
+Fresh-process RSS doubles almost exactly (median ratios 1.97–1.99) for the selected fresh-process specs only: ordinary `rare` and `distinct texts`, dense `dense any` and `dense texts all`. Other query/mode combinations do not have fresh-process RSS records. Several query-time ratios exceed 2; the table above gives their values. The ranges are wide, so these are baseline observations, not proof of an algorithmic regression or of a safe optimization target.
