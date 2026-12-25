@@ -1,0 +1,18 @@
+{"id": "g1", "base": 4, "off": 4, "A": 1}
+{"id": "g2", "base": 4, "off": 4, "A": 1}
+{"id": "g3", "base": 4, "off": 4, "A": 1}
+{"id": "g4", "base": 1, "off": 1, "A": 1}
+{"id": "m1", "base": 4, "off": 4, "A": 4}
+{"id": "m2", "base": 1, "off": 1, "A": 1}
+{"id": "m3", "base": 1, "off": 1, "A": 1}
+{"id": "m4", "base": 1, "off": 1, "A": 1}
+{"id": "r1", "base": 1, "off": 1, "A": 2}
+{"id": "r2", "base": 2, "off": 2, "A": 2}
+{"id": "r3", "base": 2, "off": 2, "A": 2}
+{"id": "r4", "base": 1, "off": 1, "A": 1}
+{"id": "py-01", "base": {"id": "py-01", "kind": "close", "question": "What is Requests?", "passage_rank": 3, "page_rank": 1, "repeated_in_ten": 0, "stale": false}, "off": {"id": "py-01", "kind": "close", "question": "What is Requests?", "passage_rank": 3, "page_rank": 1, "repeated_in_ten": 0, "stale": false}, "A": {"id": "py-01", "kind": "close", "question": "What is Requests?", "passage_rank": 3, "page_rank": 1, "repeated_in_ten": 0, "stale": false}}
+{"id": "py-02", "base": {"id": "py-02", "kind": "close", "question": "What is Flask?", "passage_rank": 14, "page_rank": 2, "repeated_in_ten": 0, "stale": false}, "off": {"id": "py-02", "kind": "close", "question": "What is Flask?", "passage_rank": 14, "page_rank": 2, "repeated_in_ten": 0, "stale": false}, "A": {"id": "py-02", "kind": "close", "question": "What is Flask?", "passage_rank": 12, "page_rank": 3, "repeated_in_ten": 0, "stale": false}}
+{"id": "py-03", "base": {"id": "py-03", "kind": "close", "question": "How do I install Click with pip?", "passage_rank": 1, "page_rank": 1, "repeated_in_ten": 0, "stale": false}, "off": {"id": "py-03", "kind": "close", "question": "How do I install Click with pip?", "passage_rank": 1, "page_rank": 1, "repeated_in_ten": 0, "stale": false}, "A": {"id": "py-03", "kind": "close", "question": "How do I install Click with pip?", "passage_rank": 3, "page_rank": 3, "repeated_in_ten": 0, "stale": false}}
+{"id": "py-04", "base": {"id": "py-04", "kind": "plain", "question": "Which operating systems can I use Rich on?", "passage_rank": null, "page_rank": 1, "repeated_in_ten": 0, "stale": false}, "off": {"id": "py-04", "kind": "plain", "question": "Which operating systems can I use Rich on?", "passage_rank": null, "page_rank": 1, "repeated_in_ten": 0, "stale": false}, "A": {"id": "py-04", "kind": "plain", "question": "Which operating systems can I use Rich on?", "passage_rank": null, "page_rank": 1, "repeated_in_ten": 0, "stale": false}}
+{"id": "py-05", "base": {"id": "py-05", "kind": "plain", "question": "How many add-ons are available for pytest?", "passage_rank": null, "page_rank": 3, "repeated_in_ten": 0, "stale": false}, "off": {"id": "py-05", "kind": "plain", "question": "How many add-ons are available for pytest?", "passage_rank": null, "page_rank": 3, "repeated_in_ten": 0, "stale": false}, "A": {"id": "py-05", "kind": "plain", "question": "How many add-ons are available for pytest?", "passage_rank": null, "page_rank": 3, "repeated_in_ten": 0, "stale": false}}
+{"id": "py-06", "base": {"id": "py-06", "kind": "close", "question": "How do I install Black to format Jupyter Notebooks?", "passage_rank": 1, "page_rank": 1, "repeated_in_ten": 0, "stale": false}, "off": {"id": "py-06", "kind": "close", "question": "How do I install Black to format Jupyter Notebooks?", "passage_rank": 1, "page_rank": 1, "repeated_in_ten": 0, "stale": false}, "A": {"id": "py-06", "kind": "close", "question": "How do I install Black to format Jupyter Notebooks?", "passage_rank": 1, "page_rank": 1, "repeated_in_ten": 0, "stale": false}}
