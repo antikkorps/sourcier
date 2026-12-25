@@ -5,6 +5,9 @@
 mod check;
 mod file;
 mod format;
+mod labels;
+#[cfg(test)]
+mod labels_tests;
 mod scan;
 #[cfg(test)]
 mod tests;

@@ -1,4 +1,4 @@
-use super::{Page, Passage, file, format};
+use super::{Page, Passage, file, format, labels};
 use crate::rank::{check_hits, rank_words};
 use crate::{Accents, Error, Hit, Limits, Match, Query, Settings, words};
 use std::collections::HashMap;
@@ -34,41 +34,79 @@ pub struct Counted<'a> {
 pub struct Scan {
     settings: Settings,
     pages: Vec<Page>,
+    index: Index,
+    /// Per passage, whether it only names its page; empty unless asked.
+    labels: Vec<bool>,
+}
+
+/// A number no word of the store has: a query's word that is nowhere.
+const NOWHERE: u32 = u32::MAX;
+
+/// What a store's passages are read into, once.
+pub(crate) struct Index {
     /// Each word met, with the number that stands for it. Only looked up,
     /// never walked: its order cannot reach a result.
     known: HashMap<String, u32>,
     /// Each passage's words as numbers, in reading order, read once here
     /// rather than at every query.
-    read: Vec<Vec<u32>>,
+    pub read: Vec<Vec<u32>>,
     /// Per passage, the first passage with its text and how many hold it.
-    same: Vec<(u32, u32)>,
+    pub same: Vec<(u32, u32)>,
+    accents: Accents,
 }
 
-/// A number no word of the store has: a query's word that is nowhere.
-const NOWHERE: u32 = u32::MAX;
+impl Index {
+    /// A text's words as the store numbers them; a word no passage holds
+    /// has a number of its own.
+    pub(crate) fn numbers(&self, text: &str) -> Vec<u32> {
+        let number = |w: String| self.known.get(&w).copied().unwrap_or(NOWHERE);
+        words(text, self.accents).into_iter().map(number).collect()
+    }
+}
+
+pub(crate) fn index(pages: &[Page], accents: Accents) -> Result<Index, Error> {
+    let (mut known, mut read) = (HashMap::new(), Vec::new());
+    for passage in pages.iter().flat_map(|p| &p.passages) {
+        let numbered = words(&passage.text, accents).into_iter().map(|w| {
+            let next = known.len() as u32;
+            *known.entry(w).or_insert(next)
+        });
+        read.push(numbered.collect());
+    }
+    let same = same(pages)?;
+    Ok(Index {
+        known,
+        read,
+        same,
+        accents,
+    })
+}
 
 impl Scan {
     /// Reads the store's committed state, by its own accent rule.
     pub fn open(dir: &Path, limits: Limits) -> Result<Self, Error> {
         let bytes = file::read(dir, &limits)?.ok_or(Error::NoStore)?;
         let (pages, accents) = format::decode(&bytes, &limits)?;
-        let (mut known, mut read) = (HashMap::new(), Vec::new());
-        for passage in pages.iter().flat_map(|p| &p.passages) {
-            let numbered = words(&passage.text, accents).into_iter().map(|w| {
-                let next = known.len() as u32;
-                *known.entry(w).or_insert(next)
-            });
-            read.push(numbered.collect());
-        }
+        let index = index(&pages, accents)?;
         let settings = Settings { accents, limits };
-        let same = same(&pages)?;
         Ok(Self {
             settings,
             pages,
-            known,
-            read,
-            same,
+            index,
+            labels: Vec::new(),
         })
+    }
+
+    /// The same scan, whose searches score the passages that only name
+    /// their page one mean passage longer: a page's label standing alone,
+    /// and a notice that quotes it and comes back on another page of the
+    /// site around another label. They are still found. An experiment
+    /// (#65): a page is needed to tell them, so [`crate::rank`], which is
+    /// given texts alone, has no such thing.
+    pub fn demoting_labels(mut self) -> Self {
+        let (index, pages) = (&self.index, &self.pages);
+        self.labels = labels::marked(pages, &index.read, |t| index.numbers(t), &index.same);
+        self
     }
 
     pub fn accents(&self) -> Accents {
@@ -98,11 +136,13 @@ impl Scan {
     ) -> Result<Vec<Counted<'_>>, Error> {
         check_hits(hits, &self.settings)?;
         let query = Query::parse(text, mode, &self.settings)?;
-        let number = |w: &String| self.known.get(w).copied().unwrap_or(NOWHERE);
+        let number = |w: &String| self.index.known.get(w).copied().unwrap_or(NOWHERE);
         let numbers = |c: &Vec<String>| c.iter().map(number).collect();
         let clauses: Vec<Vec<u32>> = query.clauses().iter().map(numbers).collect();
-        let shown = |i: usize| each == Each::Passage || self.same[i].0 as usize == i;
-        let ranked = rank_words(&self.read, &clauses, mode == Match::All, hits, shown)?;
+        let shown = |i: usize| each == Each::Passage || self.index.same[i].0 as usize == i;
+        let longer = |i: usize| self.labels.get(i).copied().unwrap_or(false);
+        let how = (shown, longer);
+        let ranked = rank_words(&self.index.read, &clauses, mode == Match::All, hits, how)?;
         let pages = self.pages.iter();
         let all: Vec<_> = pages
             .flat_map(|page| page.passages.iter().map(move |p| (page, p)))
@@ -113,7 +153,7 @@ impl Scan {
                 passage: all[hit.passage].1,
                 score: hit.score,
             },
-            also: self.same[hit.passage].1 as usize - 1,
+            also: self.index.same[hit.passage].1 as usize - 1,
         };
         Ok(ranked.iter().map(counted).collect())
     }

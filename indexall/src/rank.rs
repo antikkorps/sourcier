@@ -95,7 +95,7 @@ fn weights(tallies: &[(u64, Vec<u64>)], clauses: usize) -> Result<Vec<u64>, Erro
 fn score(
     tally: &(u64, Vec<u64>),
     weights: &[u64],
-    all: bool,
+    (all, longer): (bool, bool),
     total: u64,
     passages: u64,
 ) -> Result<Option<u64>, Error> {
@@ -106,7 +106,7 @@ fn score(
     }
     let mut sum = 0_u64;
     for (f, weight) in counts.iter().zip(weights).filter(|(f, _)| **f > 0) {
-        let part = part(*weight, *f, *len, total, passages)?;
+        let part = part(*weight, *f, *len, total, passages, longer)?;
         sum = sum.checked_add(part).ok_or(Error::Overflow)?;
     }
     Ok(Some(sum))
@@ -114,13 +114,14 @@ fn score(
 
 /// The best `hits` among passages already read as words, whatever a word
 /// is made of: text, or a number standing for it. Every passage weighs in
-/// the scores; only those `shown` can be kept.
+/// the scores; only those `shown` can be kept, and those `longer` are
+/// scored one mean passage longer (crate::store, a page's labels).
 pub(crate) fn rank_words<T: Ord>(
     passages: &[Vec<T>],
     clauses: &[Vec<T>],
     all: bool,
     hits: usize,
-    shown: impl Fn(usize) -> bool,
+    (shown, longer): (impl Fn(usize) -> bool, impl Fn(usize) -> bool),
 ) -> Result<Vec<Hit>, Error> {
     let singles = singles(clauses);
     let tallies: Vec<_> = passages
@@ -131,7 +132,8 @@ pub(crate) fn rank_words<T: Ord>(
     let weights = weights(&tallies, clauses.len())?;
     let mut best = Vec::new();
     for (passage, tally) in tallies.iter().enumerate().filter(|(i, _)| shown(*i)) {
-        if let Some(score) = score(tally, &weights, all, total, tallies.len() as u64)? {
+        let how = (all, longer(passage));
+        if let Some(score) = score(tally, &weights, how, total, tallies.len() as u64)? {
             keep(&mut best, Hit { passage, score }, hits);
         }
     }
@@ -157,6 +159,6 @@ pub fn rank(
         &query.clauses,
         query.mode == Match::All,
         hits,
-        |_| true,
+        (|_| true, |_| false),
     )
 }
