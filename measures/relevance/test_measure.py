@@ -3,9 +3,13 @@
 """
 import contextlib
 import io
+import pathlib
+import sys
 import unittest
 
-import measure
+# Run from anywhere: the script is no package, it sits beside this file.
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import measure  # noqa: E402
 
 QUESTION = {
     "id": "sp-04", "kind": "close", "question": "what is amber",
