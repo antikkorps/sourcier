@@ -100,12 +100,14 @@ def main():
     parser.add_argument("--store", action="append", required=True, metavar="PREFIX=DIR")
     parser.add_argument("--out", help="write one JSON line per question here")
     parser.add_argument("--same-text", choices=["one", "all"], help="passed to find (since #64)")
+    parser.add_argument("--labels", choices=["keep", "demote"], help="passed to find (#65, rule A)")
     parser.add_argument("--judge", choices=["hash", "quotation"], default="hash",
                         help="what makes a question judgeable (quotation: since #65)")
     args = parser.parse_args()
     stores = dict(pair.split("=", 1) for pair in args.store)
     questions = [json.loads(line) for line in open(args.questions, encoding="utf-8")]
     same = ["--same-text", args.same_text] if args.same_text else []
+    same += ["--labels", args.labels] if args.labels else []
     results = []
     for q in questions:
         find = lambda text, match="any": ask(args.bin, stores[q["id"].split("-")[0]], text, same, match)
