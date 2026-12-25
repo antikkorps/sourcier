@@ -4,6 +4,14 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- `Writer::remove` returns a `Result`: an empty address or one over the
+  limit is refused as it is when a page is given, where it was taken in
+  silence. A limit of zero that nothing could pass (`hits`, `query_bytes`,
+  `query_words`, `passage_bytes`, `passages`, `url_bytes`) is refused when a
+  store is opened, `Error::InvalidLimit` naming it, where every search then
+  failed "between 1 and 0". A file holding a page twice says so, apart from
+  a page with no passage (#76).
+
 - A query over one of its limits is refused for that limit before anything
   else is looked at, as the spec says: `Scan::search` and
   `Scan::search_texts` no longer answer with the number of hits asked, nor

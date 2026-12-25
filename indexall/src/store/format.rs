@@ -211,8 +211,11 @@ pub(crate) fn decode(bytes: &[u8], limits: &Limits) -> Result<(Vec<Page>, Accent
             Err(Error::InvalidPage(why)) => return Err(Error::Corrupt(why)),
             other => other?,
         }
-        if page.passages.is_empty() || !urls.insert(page.url.as_str()) {
-            return Err(Error::Corrupt("a page with no passage, or kept twice"));
+        if page.passages.is_empty() {
+            return Err(Error::Corrupt("a page with no passage"));
+        }
+        if !urls.insert(page.url.as_str()) {
+            return Err(Error::Corrupt("a page kept twice"));
         }
     }
     Ok((pages, accents))

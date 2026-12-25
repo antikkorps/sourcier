@@ -30,6 +30,8 @@ pub enum Error {
     /// A query read under one accent rule and ranked under the other.
     RulesDiffer,
     RatioUnderOne,
+    /// A limit of zero that nothing could pass, by its field's name.
+    InvalidLimit(&'static str),
     /// A logarithm of `p / 0`: no ratio at all, so not one "under one".
     RatioByZero,
     Overflow,
@@ -106,6 +108,9 @@ impl fmt::Display for Error {
             }
             RatioUnderOne => f.write_str("a logarithm was asked of a ratio under one"),
             RatioByZero => f.write_str("a logarithm was asked of a ratio over zero"),
+            InvalidLimit(name) => {
+                write!(f, "the limit {name} is zero: nothing would pass it")
+            }
             Overflow => f.write_str("a count is too large to score"),
             other => other.fmt_store(f),
         }

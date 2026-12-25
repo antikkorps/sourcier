@@ -64,7 +64,7 @@ fn check_commit(dir: &Path, model: &[Page]) -> (Vec<u8>, Vec<Page>) {
 
 fn remove_generated(writer: &mut Writer, model: &mut Vec<Page>, rng: &mut Rng) {
     let url = generated_page(rng).url;
-    writer.remove(&url);
+    writer.remove(&url).unwrap();
     model.retain(|p| p.url != url);
 }
 

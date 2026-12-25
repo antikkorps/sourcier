@@ -185,7 +185,7 @@ fn a_writer_names_the_pages_it_holds_in_reading_order() {
     for url in ["https://b.test/", "file:a.txt", "https://a.test/"] {
         w.replace(page(url, &["comet"])).unwrap();
     }
-    w.remove("https://b.test/");
+    w.remove("https://b.test/").unwrap();
     w.replace(page("file:a.txt", &["sun"])).unwrap();
     assert_eq!(
         w.urls().collect::<Vec<_>>(),

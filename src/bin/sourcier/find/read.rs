@@ -29,8 +29,7 @@ fn page(doc: &Document) -> Page {
 /// A document goes in whole, or out when its site said not to index it.
 pub(super) fn hand_over(writer: &mut Writer, doc: &Document) -> Result<(), Failure> {
     if doc.no_index {
-        writer.remove(&doc.url);
-        return Ok(());
+        return writer.remove(&doc.url).map_err(store);
     }
     writer.replace(page(doc)).map_err(store)
 }
@@ -61,7 +60,9 @@ fn settle(
     };
     for address in hops {
         if Some(address) != kept {
-            writer.remove(address);
+            // An address the store would refuse was never kept: there is
+            // nothing to take out, and nothing to report of a hop.
+            let _ = writer.remove(address);
         }
         known.insert(address.clone());
     }
