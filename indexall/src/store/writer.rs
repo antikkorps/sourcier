@@ -1,10 +1,12 @@
 use super::check::valid;
 use super::file::{self, io};
-use super::{FILE, LOCK, Page, SCRATCH, format};
+use super::lock::{self, StoreLock};
+use super::scratch;
+use super::{FILE, Page, SCRATCH, format};
 use crate::{Error, Settings};
 use std::collections::HashMap;
-use std::fs::{self, File, TryLockError};
-use std::io::{ErrorKind, Write};
+use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// The one writer of a store. What it is given is kept in memory until
@@ -24,9 +26,8 @@ pub struct Writer {
     /// pages come and go: a limit is refused when a page is given.
     passages: usize,
     bytes: usize,
-    // Held, never read: the system frees the lock when the handle closes,
-    // the process being killed included.
-    _lock: File,
+    // Held for the writer's lifetime; StoreLock releases it explicitly.
+    _lock: StoreLock,
 }
 
 /// Where a commit stands, for the tests that stop it there.
@@ -37,61 +38,30 @@ pub(crate) enum Step {
     Renamed,
 }
 
-fn lock(dir: &Path) -> Result<File, Error> {
-    // A file of its own, never renamed nor removed: a lock on the file that
-    // is replaced would be lost with it.
-    let file = File::options()
-        .create(true)
-        .append(true)
-        .open(dir.join(LOCK));
-    let file = file.map_err(io("opening the lock"))?;
-    match file.try_lock() {
-        Ok(()) => Ok(file),
-        Err(TryLockError::WouldBlock) => Err(Error::WriterBusy),
-        Err(TryLockError::Error(e)) => Err(io("locking the store")(e)),
-    }
-}
-
 impl Writer {
     /// Takes the store for writing, creating it if nothing is there.
     pub fn open(dir: &Path, settings: &Settings) -> Result<Self, Error> {
         // An empty store is a file too: a limit that cannot hold it would let
         // a commit write what no one could open again.
-        let limit = settings.limits.store_bytes;
-        if format::HEADER > limit {
+        if format::HEADER > settings.limits.store_bytes {
             return Err(Error::StoreTooLarge {
-                limit,
+                limit: settings.limits.store_bytes,
                 bytes: format::HEADER,
             });
         }
         fs::create_dir_all(dir).map_err(io("creating the store's directory"))?;
         let dir = fs::canonicalize(dir).map_err(io("resolving the store's directory"))?;
-        let _lock = lock(&dir)?;
+        let _lock = lock::acquire(&dir)?;
         // Left by a writer killed before its rename: never part of the store.
-        match fs::remove_file(dir.join(SCRATCH)) {
-            Err(e) if e.kind() != ErrorKind::NotFound => {
-                return Err(io("clearing the scratch file")(e));
-            }
-            _ => {}
-        }
-        let pages = match file::read(&dir, &settings.limits)? {
-            None => Vec::new(),
-            Some(bytes) => {
-                let (pages, accents) = format::decode(&bytes, &settings.limits)?;
-                if accents != settings.accents {
-                    return Err(Error::AccentsDiffer);
-                }
-                pages
-            }
-        };
-        let (at, bytes) = (HashMap::new(), format::HEADER);
+        scratch::clear(&dir)?;
+        let pages = file::load_pages(&dir, settings)?;
         let mut writer = Self {
             dir,
             settings: *settings,
             pages: Vec::new(),
-            at,
+            at: HashMap::new(),
             passages: 0,
-            bytes,
+            bytes: format::HEADER,
             _lock,
         };
         for page in pages {
@@ -169,6 +139,8 @@ impl Writer {
     /// Makes what was given the store's state, whole: written beside the
     /// old file, flushed to the disk, then renamed over it. The rename is
     /// the commit; before it the old state stands, after it the new one.
+    /// If an old scratch file cannot be cleared, returns `Error::Io` before
+    /// publishing the new state.
     pub fn commit(&mut self) -> Result<(), Error> {
         self.commit_until(&mut |_| {})
     }
@@ -179,7 +151,7 @@ impl Writer {
         let live: Vec<&Page> = self.pages.iter().flatten().collect();
         let bytes = format::encode(&live, self.settings.accents, self.bytes)?;
         let scratch = self.dir.join(SCRATCH);
-        let mut file = File::create(&scratch).map_err(io("creating the scratch file"))?;
+        let mut file = scratch::create(&self.dir)?;
         let (first, rest) = bytes.split_at(bytes.len() / 2);
         file.write_all(first)
             .map_err(io("writing the scratch file"))?;

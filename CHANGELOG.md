@@ -4,6 +4,15 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- `indexall` no longer follows a pre-existing `passages.tmp` during a commit:
+  a link to `passages.bin` cannot truncate the last committed state. New tests
+  cover model-based writer histories, truncated files, mutations, hard links,
+  symlinks and readers during an interrupted commit. A commit can also return
+  an I/O error when it cannot clear a pre-existing scratch file.
+
+- Store writer locks are released explicitly on drop, including failed opens
+  after locking, so an inherited descriptor cannot leave a later writer busy.
+
 - `indexall`'s cost example separates store preparation, repeated queries and
   fresh-process peak-memory measurements. `measures/cost/measure.py` drives
   synthetic ordinary and dense stores on Linux with the standard library.

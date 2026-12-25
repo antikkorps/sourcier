@@ -2,8 +2,8 @@
 //! is checked is the size of what is read, even if the file is replaced
 //! meanwhile.
 
-use super::FILE;
-use crate::{Error, Limits};
+use super::{FILE, format};
+use crate::{Error, Limits, Page, Settings};
 use std::fs::File;
 use std::io::{ErrorKind, Read};
 use std::path::Path;
@@ -38,4 +38,18 @@ pub(crate) fn read(dir: &Path, limits: &Limits) -> Result<Option<Vec<u8>>, Error
         true => Err(over(bytes.len() as u64)),
         false => Ok(Some(bytes)),
     }
+}
+
+/// The pages stored in `dir`, after checking the accent rule, if a store
+/// exists.
+pub(crate) fn load_pages(dir: &Path, settings: &Settings) -> Result<Vec<Page>, Error> {
+    let bytes = match read(dir, &settings.limits)? {
+        None => return Ok(Vec::new()),
+        Some(bytes) => bytes,
+    };
+    let (pages, accents) = format::decode(&bytes, &settings.limits)?;
+    if accents != settings.accents {
+        return Err(Error::AccentsDiffer);
+    }
+    Ok(pages)
 }

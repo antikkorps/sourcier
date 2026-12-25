@@ -1,10 +1,10 @@
 use indexall::{Accents, Error, Limits, Match, Page, Passage, Scan, Settings, Writer};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 mod common;
-use common::{dir, page};
+use common::{TestDir, dir, page};
 
-fn committed(pages: &[Page]) -> PathBuf {
+fn committed(pages: &[Page]) -> TestDir {
     let d = dir();
     let mut w = Writer::open(&d, &Settings::default()).unwrap();
     for p in pages {
@@ -163,7 +163,8 @@ fn the_accent_rule_is_the_stores_and_cannot_be_changed_after() {
 
 #[test]
 fn a_page_that_cannot_be_kept_is_refused_with_the_reason() {
-    let mut w = Writer::open(&dir(), &Settings::default()).unwrap();
+    let writer_dir = dir();
+    let mut w = Writer::open(&writer_dir, &Settings::default()).unwrap();
     let mut bad = |change: &dyn Fn(&mut Page)| {
         let mut p = page("a", &["one", "two"]);
         change(&mut p);
@@ -197,7 +198,8 @@ fn limits_hold_on_the_way_in_and_on_the_way_back() {
         passages: 2,
         ..Limits::default()
     };
-    let mut w = Writer::open(&dir(), &s(tight)).unwrap();
+    let writer_dir = dir();
+    let mut w = Writer::open(&writer_dir, &s(tight)).unwrap();
     let with = |url: &str, title: &str, texts: &[&str]| Page {
         title: title.into(),
         ..page(url, texts)
@@ -462,8 +464,9 @@ fn a_page_replaced_is_not_counted_twice_and_a_url_is_compared_whole() {
         passages: 3,
         ..Limits::default()
     };
+    let writer_dir = dir();
     let mut w = Writer::open(
-        &dir(),
+        &writer_dir,
         &Settings {
             limits,
             ..Settings::default()
@@ -706,7 +709,8 @@ fn a_store_whose_limit_cannot_hold_an_empty_file_is_refused_at_once() {
     };
     for too_small in [0, 31] {
         // A place that does not exist yet: refused before anything is made there.
-        let d = dir().join("not made");
+        let parent = dir();
+        let d = parent.join("not made");
         assert_eq!(
             Writer::open(&d, &s(too_small)).err(),
             Some(Error::StoreTooLarge {
@@ -747,8 +751,9 @@ fn a_passage_too_long_is_named_by_its_place_in_its_page_whoever_finds_it() {
         .err(),
         named
     );
+    let writer_dir = dir();
     let mut w = Writer::open(
-        &dir(),
+        &writer_dir,
         &Settings {
             limits,
             ..Settings::default()
