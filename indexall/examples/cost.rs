@@ -54,6 +54,7 @@ fn page(url: String, text: String) -> Page {
 }
 
 fn ordinary_page(i: usize) -> Page {
+    // 23 words normally, and 24 when `sun` is present.
     let mut text = String::from(if i.is_multiple_of(10) {
         "the sun "
     } else {
@@ -92,8 +93,10 @@ fn prepare(corpus: Corpus, size: usize, dir: &Path) -> Result<(), Box<dyn Error>
     for i in 0..size {
         writer.replace(corpus.page(i))?;
     }
+    let start = Instant::now();
     writer.commit()?;
-    println!("ready");
+    let commit_us = start.elapsed().as_micros();
+    println!("{{\"commit_us\":{commit_us}}}");
     Ok(())
 }
 

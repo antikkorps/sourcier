@@ -10,10 +10,10 @@ import os
 import shutil
 import subprocess
 import sys
-import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from cost_process import ROOT, run_json
+
 COMMON = " ".join(f"w{i}" for i in range(32))
 
 
@@ -22,46 +22,12 @@ def parse_args():
     parser.add_argument("--example", type=Path, default=ROOT / "target/release/examples/cost")
     parser.add_argument("--sizes", type=int, nargs="+", default=[100000, 200000, 400000])
     parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--timeout", type=float, default=120.0)
     parser.add_argument("--corpus", choices=["ordinary", "dense", "both"], default="both")
     parser.add_argument("--output", type=Path, default=ROOT / "measures/cost/results.jsonl")
     parser.add_argument("--work-root", type=Path, default=Path("/tmp/opencode"))
     parser.add_argument("--overwrite", action="store_true")
     return parser.parse_args()
-
-
-def run_process(args):
-    start = time.monotonic_ns()
-    process = subprocess.Popen(
-        [str(arg) for arg in args],
-        cwd=ROOT,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    while True:
-        try:
-            _, status, usage = os.wait4(process.pid, 0)
-            break
-        except InterruptedError:
-            continue
-    output = process.stdout.read()
-    error = process.stderr.read()
-    process.stdout.close()
-    process.stderr.close()
-    process.returncode = os.waitstatus_to_exitcode(status)
-    if process.returncode:
-        raise RuntimeError(f"command failed ({process.returncode}): {error}")
-    wall_us = (time.monotonic_ns() - start) // 1000
-    # Linux reports ru_maxrss in KiB.
-    return output, wall_us, usage.ru_maxrss * 1024
-
-
-def run_json(args):
-    output, wall_us, rss = run_process(args)
-    lines = [line for line in output.splitlines() if line.strip()]
-    if not lines:
-        raise RuntimeError("command produced no JSON")
-    return [json.loads(line) for line in lines], wall_us, rss
 
 
 def query_specs(corpus):
@@ -109,7 +75,7 @@ def write_record(output, record):
 
 def measure_open(args, corpus, size, directory, store_bytes, revision, output):
     for run in range(args.runs):
-        measured, wall_us, rss = run_json([args.example, "open", directory])
+        measured, wall_us, rss = run_json([args.example, "open", directory], args.timeout)
         record = base_record(
             "open-process", corpus, size, store_bytes, revision, None,
             run, wall_us, rss,
@@ -122,7 +88,8 @@ def measure_open(args, corpus, size, directory, store_bytes, revision, output):
 def measure_series(args, corpus, size, directory, store_bytes, revision, specs, output):
     encoded = [f"{name}|{text}|{mode}|{each}" for name, text, mode, each in specs]
     measured, wall_us, rss = run_json(
-        [args.example, "series", directory, str(args.runs), *encoded]
+        [args.example, "series", directory, str(args.runs), *encoded],
+        args.timeout,
     )
     counts = [0] * len(specs)
     for item in measured:
@@ -143,7 +110,8 @@ def measure_memory(args, corpus, size, directory, store_bytes, revision, specs, 
         name, text, mode, each = spec
         for run in range(args.runs):
             measured, wall_us, rss = run_json(
-                [args.example, "query", directory, text, mode, each]
+                [args.example, "query", directory, text, mode, each],
+                args.timeout,
             )
             record = base_record(
                 "query-process", corpus, size, store_bytes, revision,
@@ -159,8 +127,17 @@ def measure_size(args, corpus, size, revision, output):
         raise RuntimeError(f"refusing to reuse {directory}")
     directory.parent.mkdir(parents=True, exist_ok=True)
     try:
-        run_process([args.example, "prepare", corpus, str(size), directory])
+        measured, wall_us, rss = run_json(
+            [args.example, "prepare", corpus, str(size), directory], args.timeout
+        )
         store_bytes = (directory / "passages.bin").stat().st_size
+        record = base_record(
+            "prepare-process", corpus, size, store_bytes, revision, None,
+            0, wall_us, rss,
+        )
+        record.update(measured[0])
+        record.update(query="prepare", mode="prepare", each="prepare", query_us=0)
+        write_record(output, record)
         specs = query_specs(corpus)
         measure_open(args, corpus, size, directory, store_bytes, revision, output)
         measure_series(args, corpus, size, directory, store_bytes, revision, specs, output)
@@ -173,8 +150,8 @@ def main():
     args = parse_args()
     if not sys.platform.startswith("linux"):
         raise SystemExit("this measurement driver currently requires Linux ru_maxrss units")
-    if args.runs < 1 or any(size < 1 for size in args.sizes):
-        raise SystemExit("sizes and runs must be positive")
+    if args.runs < 1 or any(size < 1 for size in args.sizes) or args.timeout <= 0:
+        raise SystemExit("sizes, runs and timeout must be positive")
     if args.output.exists() and not args.overwrite:
         raise SystemExit(f"refusing to overwrite {args.output}; pass --overwrite")
     args.example = args.example.resolve()
