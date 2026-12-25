@@ -52,6 +52,22 @@ fn lock(dir: &Path) -> Result<File, Error> {
     }
 }
 
+fn create_scratch(dir: &Path) -> Result<File, Error> {
+    let path = dir.join(SCRATCH);
+    match fs::remove_file(&path) {
+        Ok(()) => {}
+        Err(e) if e.kind() == ErrorKind::NotFound => {}
+        Err(e) => return Err(io("clearing the scratch file")(e)),
+    }
+    // create_new refuses a path left by another filesystem actor instead of
+    // following a link to the committed file.
+    File::options()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(io("creating the scratch file"))
+}
+
 impl Writer {
     /// Takes the store for writing, creating it if nothing is there.
     pub fn open(dir: &Path, settings: &Settings) -> Result<Self, Error> {
@@ -179,7 +195,7 @@ impl Writer {
         let live: Vec<&Page> = self.pages.iter().flatten().collect();
         let bytes = format::encode(&live, self.settings.accents, self.bytes)?;
         let scratch = self.dir.join(SCRATCH);
-        let mut file = File::create(&scratch).map_err(io("creating the scratch file"))?;
+        let mut file = create_scratch(&self.dir)?;
         let (first, rest) = bytes.split_at(bytes.len() / 2);
         file.write_all(first)
             .map_err(io("writing the scratch file"))?;

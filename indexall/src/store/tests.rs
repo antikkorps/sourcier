@@ -3,53 +3,16 @@
 //! The child is this test binary run again on one test, told what to do by
 //! the environment and by its input: no sleep, no chance.
 
+use super::test_support::{committed, dir, page};
 use super::writer::Step;
-use super::{FILE, Page, Passage, SCRATCH, Writer};
+use super::{FILE, SCRATCH, Writer};
 use crate::{Limits, Scan, Settings};
 use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, ChildStdout, Command, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 
 const ROLE: &str = "INDEXALL_TEST_ROLE";
 const DIR: &str = "INDEXALL_TEST_DIR";
-static NEXT: AtomicU32 = AtomicU32::new(0);
-
-/// A directory this call created and nobody else has.
-fn dir() -> PathBuf {
-    loop {
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let d = std::env::temp_dir().join(format!("indexall-unit-{}-{n}", std::process::id()));
-        match std::fs::create_dir(&d) {
-            Ok(()) => return std::fs::canonicalize(d).unwrap(),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => panic!("{e}"),
-        }
-    }
-}
-
-fn page(url: &str, text: &str) -> Page {
-    let passage = Passage {
-        text: text.into(),
-        start: 0,
-        end: text.len() as u64,
-        preformatted: false,
-    };
-    Page {
-        url: url.into(),
-        title: String::new(),
-        retrieved_at: 0,
-        page_sha256: "0".repeat(64),
-        passages: vec![passage],
-    }
-}
-
-fn committed(d: &Path, pages: &[Page]) -> Vec<u8> {
-    let mut w = Writer::open(d, &Settings::default()).unwrap();
-    pages.iter().for_each(|p| w.replace(p.clone()).unwrap());
-    w.commit().unwrap();
-    std::fs::read(d.join(FILE)).unwrap()
-}
 
 /// The child's part, by its role.
 #[test]

@@ -4,6 +4,11 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- `indexall` no longer follows a pre-existing `passages.tmp` during a commit:
+  a link to `passages.bin` cannot truncate the last committed state. New tests
+  cover model-based writer histories, truncated files, mutations and readers
+  during an interrupted commit.
+
 - `find --from-folder PATH --name NAME` reads the files of a folder of the
   machine into the store, with no network: `.txt` and `.md` as text,
   `.html` and `.htm` as HTML, in the order of their paths. A file's address
