@@ -42,6 +42,27 @@ pub struct Limits {
     pub store_bytes: usize,
 }
 
+impl Limits {
+    /// Refuses a limit of zero that nothing could pass: with `hits: 0` every
+    /// search would fail for a reason that is not the search's. A title
+    /// may be empty, so its limit may be zero; the store's size has a check
+    /// of its own.
+    pub(crate) fn usable(&self) -> Result<(), Error> {
+        let limits = [
+            ("query_bytes", self.query_bytes),
+            ("query_words", self.query_words),
+            ("hits", self.hits),
+            ("passage_bytes", self.passage_bytes),
+            ("passages", self.passages),
+            ("url_bytes", self.url_bytes),
+        ];
+        match limits.iter().find(|(_, limit)| *limit == 0) {
+            Some((name, _)) => Err(Error::InvalidLimit(name)),
+            None => Ok(()),
+        }
+    }
+}
+
 impl Default for Limits {
     fn default() -> Self {
         Self {

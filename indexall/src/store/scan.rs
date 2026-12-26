@@ -50,6 +50,7 @@ const NOWHERE: u32 = u32::MAX;
 impl Scan {
     /// Reads the store's committed state, by its own accent rule.
     pub fn open(dir: &Path, limits: Limits) -> Result<Self, Error> {
+        limits.usable()?;
         let bytes = file::read(dir, &limits)?.ok_or(Error::NoStore)?;
         let (pages, accents) = format::decode(&bytes, &limits)?;
         let (mut known, mut read) = (HashMap::new(), Vec::new());

@@ -37,7 +37,7 @@ fn page(doc: &Document) -> Page {
 /// A document goes in whole, or out when its site said not to index it.
 fn hand_over(writer: &mut Writer, doc: &Document) {
     if doc.no_index {
-        writer.remove(&doc.url);
+        writer.remove(&doc.url).unwrap();
     } else {
         writer.replace(page(doc)).unwrap();
     }
