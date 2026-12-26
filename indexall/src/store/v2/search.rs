@@ -133,6 +133,12 @@ impl Indexed {
         }
         let (len, mut sum) = (self.length(passage)?, 0_u64);
         for (_, k, f) in group {
+            // Counts no writer gives, and with them a score that divides by
+            // nothing: a word more often than the passage has words, or a
+            // passage longer than all of them together.
+            if *f > len || len > self.head.total {
+                return Err(Error::Corrupt("a passage's counts cannot be"));
+            }
             let part = part(weights[*k], *f, len, self.head.total, self.head.passages)?;
             sum = sum.checked_add(part).ok_or(Error::Overflow)?;
         }

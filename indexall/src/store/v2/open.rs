@@ -70,14 +70,6 @@ impl Indexed {
         Ok(self.bytes.read(0, self.len as usize)?.into_owned())
     }
 
-    /// Everything after the header, of a file read whole.
-    pub(crate) fn body(&self) -> &[u8] {
-        match &self.bytes {
-            Bytes::Memory(all) => &all[HEAD..],
-            Bytes::File(_) => &[],
-        }
-    }
-
     pub(super) fn read(&self, part: Part, at: u64, len: usize) -> Result<Cow<'_, [u8]>, Error> {
         let size = self.head.sizes[part as usize];
         match at.checked_add(len as u64) {

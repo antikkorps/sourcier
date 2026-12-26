@@ -69,10 +69,14 @@ impl Indexed {
 /// not a byte differs from what was written. What a writer builds on: it
 /// keeps the pages and writes the lists again.
 pub(crate) fn pages(all: Vec<u8>, limits: &Limits) -> Result<(Vec<Page>, Accents), Error> {
-    let mut blank = all.get(..HEAD).unwrap_or_default().to_vec();
+    // A file too short for a header is refused as one by the opening below.
+    let value = all.get(..HEAD).map(|head| {
+        let mut blank = head.to_vec();
+        blank[CHECK_AT..CHECK_AT + 8].fill(0);
+        check(&[&blank, &all[HEAD..]])
+    });
     let index = Indexed::memory(all, *limits)?;
-    blank[CHECK_AT..CHECK_AT + 8].fill(0);
-    if check(&[&blank, index.body()]) != index.head.check {
+    if value != Some(index.head.check) {
         return Err(Error::Corrupt("the file is not what was written"));
     }
     Ok((index.pages()?, index.head.accents))

@@ -88,11 +88,17 @@ impl Head {
                 passages: self.passages as usize,
             });
         }
-        // Every page kept has a passage at least, and every passage a word
-        // at most as often as it has bytes.
-        if self.pages > self.passages {
+        // Every page kept has a passage at least, and a writer numbers
+        // passages on four bytes.
+        if self.pages > self.passages || self.passages > u64::from(u32::MAX) {
             return Err(Error::Corrupt("more pages than passages"));
         }
+        self.sized(len)
+    }
+
+    /// Each section has the size its count gives, and the file ends where
+    /// the sections do.
+    fn sized(&self, len: u64) -> Result<(), Error> {
         let rows = [
             (Part::Pages, self.pages, PAGE_ROW),
             (Part::Lengths, self.passages, 4),

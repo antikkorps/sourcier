@@ -45,7 +45,8 @@ impl Indexed {
                 bytes: title,
             });
         }
-        let texts = self.read(Part::Texts, le64(&row, 0), url + title)?;
+        let both = url.checked_add(title).ok_or(Error::Overflow)?;
+        let texts = self.read(Part::Texts, le64(&row, 0), both)?;
         Ok(Row {
             url: text(Cow::Borrowed(&texts[..url]), "a text is not UTF-8")?,
             title: text(Cow::Borrowed(&texts[url..]), "a text is not UTF-8")?,

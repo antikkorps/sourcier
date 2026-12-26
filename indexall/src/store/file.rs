@@ -15,12 +15,16 @@ pub(crate) fn io(doing: &'static str) -> impl Fn(std::io::Error) -> Error {
     }
 }
 
-/// The committed file's bytes, `None` when nothing was ever committed.
-pub(crate) fn read(dir: &Path, limits: &Limits) -> Result<Option<Vec<u8>>, Error> {
-    let file = match File::open(dir.join(FILE)) {
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-        other => other.map_err(io("opening the store"))?,
-    };
+/// The committed file, `None` when nothing was ever committed.
+pub(crate) fn open(dir: &Path) -> Result<Option<File>, Error> {
+    match File::open(dir.join(FILE)) {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        other => other.map(Some).map_err(io("opening the store")),
+    }
+}
+
+/// The bytes of a file from where it stands, within the limit.
+pub(crate) fn all(file: &File, limits: &Limits) -> Result<Vec<u8>, Error> {
     let over = |bytes: u64| Error::StoreTooLarge {
         limit: limits.store_bytes,
         bytes: bytes as usize,
@@ -36,8 +40,13 @@ pub(crate) fn read(dir: &Path, limits: &Limits) -> Result<Option<Vec<u8>>, Error
     read.map_err(io("reading the store"))?;
     match bytes.len() as u64 > limit {
         true => Err(over(bytes.len() as u64)),
-        false => Ok(Some(bytes)),
+        false => Ok(bytes),
     }
+}
+
+/// The committed file's bytes, `None` when nothing was ever committed.
+pub(crate) fn read(dir: &Path, limits: &Limits) -> Result<Option<Vec<u8>>, Error> {
+    open(dir)?.map(|file| all(&file, limits)).transpose()
 }
 
 /// The pages stored in `dir`, after checking the accent rule, if a store

@@ -24,6 +24,16 @@ fn read_at(file: &File, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Elsewhere a file has one cursor: reads take turns on it.
+#[cfg(not(any(unix, windows)))]
+fn read_at(mut file: &File, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
+    use std::io::{Read, Seek, SeekFrom};
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _turn = TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    file.seek(SeekFrom::Start(at))?;
+    file.read_exact(bytes)
+}
+
 /// Where the bytes are: a file read piece by piece, or all of it in memory
 /// for who reads everything anyway.
 pub(crate) enum Bytes {

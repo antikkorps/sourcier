@@ -1,10 +1,10 @@
 use super::v2::Indexed;
 use super::whole::Whole;
-use super::{FILE, Page, Passage, file, format};
+use super::{Page, Passage, file, format};
 use crate::rank::check_hits;
 use crate::{Accents, Error, Limits, Match, Query, Settings};
 use std::fs::File;
-use std::io::{ErrorKind, Read};
+use std::io::{Read, Seek};
 use std::path::Path;
 
 /// Where a passage was read: its page, without the page's passages.
@@ -77,24 +77,26 @@ fn lists(file: &mut File) -> bool {
     file.read_exact(&mut start).is_ok() && start == *b"indexall\x02\0\0\0"
 }
 
+/// A file in format 1, read whole from the handle that told its format: a
+/// commit between two openings could put another file under the name.
+fn whole(mut file: File, limits: &Limits) -> Result<(Accents, How), Error> {
+    file.rewind().map_err(file::io("reading the store"))?;
+    let bytes = file::all(&file, limits)?;
+    let (pages, accents) = format::decode(&bytes, limits)?;
+    Ok((accents, How::Whole(Whole::new(pages, accents)?)))
+}
+
 impl Scan {
     /// Opens the store's committed state, by its own accent rule.
     pub fn open(dir: &Path, limits: Limits) -> Result<Self, Error> {
         limits.usable()?;
-        let mut file = match File::open(dir.join(FILE)) {
-            Err(e) if e.kind() == ErrorKind::NotFound => return Err(Error::NoStore),
-            other => other.map_err(file::io("opening the store"))?,
-        };
+        let mut file = file::open(dir)?.ok_or(Error::NoStore)?;
         let (accents, how) = match lists(&mut file) {
             true => {
                 let index = Indexed::open(file, limits)?;
                 (index.head.accents, How::Lists(index))
             }
-            false => {
-                let bytes = file::read(dir, &limits)?.ok_or(Error::NoStore)?;
-                let (pages, accents) = format::decode(&bytes, &limits)?;
-                (accents, How::Whole(Whole::new(pages, accents)?))
-            }
+            false => whole(file, &limits)?,
         };
         let settings = Settings { accents, limits };
         Ok(Self { settings, how })
