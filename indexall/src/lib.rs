@@ -25,7 +25,7 @@ pub use error::Error;
 pub use ln::ln_billionths;
 pub use query::{Match, Query};
 pub use rank::{Hit, rank};
-pub use store::{Counted, Each, Found, Page, Passage, Scan, Writer};
+pub use store::{Counted, Each, Found, Page, Passage, Scan, Source, Writer};
 pub use words::{Accents, words};
 
 /// What a caller allows. Going over one is an error, never a silent cut.

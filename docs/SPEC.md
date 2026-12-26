@@ -949,30 +949,78 @@ of passages a scan accepts (100,000). Going over one is an error that names
 the limit and the size.
 
 **The store, as built.** One directory holds one file, `passages.bin`, and
-a lock file, `writer.lock`. Numbers are fixed-width and little-endian,
-texts are their length on four bytes then their UTF-8 bytes, everything in
-reading order:
+a lock file, `writer.lock`. The file is in format 2 (decided on the plan of
+issue 87): what a search needs is written once, at commit, and a search
+reads only what it asks for. Numbers are little-endian; every row has a
+fixed width, so any row is read alone by its number. In this order:
 
-- a header of 32 bytes: the eight bytes `indexall`, the format's number on
-  four bytes (1), the three numbers of the Unicode version, one byte for
-  the accents setting, the number of pages and the number of passages on
-  eight bytes each;
-- then each page: URL, title, the time it was read on eight bytes, the 64
-  characters of its hash, the number of its passages on four bytes, and
-  for each passage its start and end on eight bytes each, one byte that
-  says whether it is preformatted, and its text.
+- a header of 120 bytes: the eight bytes `indexall`, the format's number on
+  four bytes (2), the three numbers of the Unicode version, one byte for
+  the accents setting; then on eight bytes each the number of pages, of
+  passages, of distinct words and of words in all, a check value, and the
+  size of each of the eight sections that follow;
+- the pages, 96 bytes each: where its URL is among the texts, the lengths
+  of its URL and title, the time it was read, the 64 characters of its
+  hash, its first passage and how many it has;
+- the passages by column: the number of words of each (four bytes), then
+  for each the first passage with the same text and how many hold that
+  text (four bytes each);
+- the passages again, 33 bytes each, for what only a shown hit needs: its
+  page, where its text is and its length, its start and end, and one byte
+  that says whether it is preformatted;
+- the dictionary, 28 bytes a word, the words sorted byte by byte: where
+  the word's letters are and how many, where its lists are, how many
+  passages hold it, and the size of each of its two lists; then the
+  letters of all the words;
+- the lists, per word: the passages that hold it, in reading order, each
+  as its distance from the one before and the number of times it holds
+  the word; then, for each of them, where the word is in the passage, each
+  place as its distance from the one before. These numbers take seven
+  bits a byte, low bits first, the high bit saying one more byte follows;
+- the texts, each once: per page its URL, its title and its passages.
 
-A commit writes the whole store to `passages.tmp`, has it reach the disk,
-then renames it over `passages.bin`: a reader sees the store of before or
-the store of after. The writer holds `writer.lock` for as long as it
-lives. A file with another format number, another Unicode version, a size
-that does not match its content, or two pages with one URL is refused
-with an error that says which. A page read again is put last in the
-reading order and the one it replaces is dropped; since the whole file is
-written again, nothing is left to recover.
+The check value is FNV-1a on 64 bits over the whole file, read with zeros
+where the value stands: no single changed byte leaves it the same.
 
-Not decided: from what size an index replaces the scan, and whether
-writing the whole file at each commit holds at that size.
+**Reading it.** Opening reads the header and checks, whatever the store's
+size, that the file is this store's, in this format, written with this
+Unicode version, that each section has the size its count gives and that
+the file ends where the sections do. A search then reads the two columns
+(once), the dictionary's rows it compares its words with, the lists of the
+words it found, and the rows and texts of the hits it gives; a phrase is
+answered from the places in the lists, without reading a text. The scores,
+the order and the ties are those of reading every passage, to the
+billionth: that reading stays in the code, as what the lists are tested
+against and as how a file in format 1 is answered.
+
+Every read is bounded by its section and every number by what it indexes:
+a damaged file gives an error or an answer, never a panic and never a read
+elsewhere. What opening does not see is seen where it is read: a URL, a
+title or a passage over the reader's limits is refused by the search that
+shows it or by `Scan::pages`, which reads every page; a writer, which
+reads every page when it opens, refuses it at once. `Scan::verify` reads
+the whole file and refuses it unless its check value is the one of its
+bytes and its lists are, byte for byte, those a writer makes of its texts.
+A writer checks the check value of the file it opens and keeps its pages;
+it writes the lists again at each commit.
+
+**Writing it.** A commit writes the whole store to `passages.tmp`, has it
+reach the disk, then renames it over `passages.bin`: a reader sees the
+store of before or the store of after, lists included, since they are in
+the one file. The writer holds `writer.lock` for as long as it lives. A
+page read again is put last in the reading order and the one it replaces
+is dropped; since the whole file is written again, nothing is left to
+recover. The size of the lists is known once they are built: a page whose
+own rows and texts would pass the store's size is refused when it is
+given, and a store whose lists pass it is refused by the commit, with
+nothing written.
+
+**Format 1.** A file written before format 2 (a header of 32 bytes, then
+each page with its passages, texts preceded by their length) is still
+read: whole, at opening, and searched by reading every passage. The next
+commit writes format 2. A file with another format number, another Unicode
+version, a size that does not match its content, or two pages with one URL
+is refused with an error that says which.
 
 #### The command (second part of 4c; decided on the plan of issue 58)
 

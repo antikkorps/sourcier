@@ -40,7 +40,7 @@ fn check_alias(dir: &Path, make_link: impl FnOnce(&Path, &Path)) {
     assert_eq!(commit_at_half(&mut writer, dir), old);
     assert_regular_file(&dir.join(FILE));
     assert_eq!(
-        Scan::open(dir, Limits::default()).unwrap().pages(),
+        Scan::open(dir, Limits::default()).unwrap().pages().unwrap(),
         [page("old", "before"), page("new", "after")]
     );
 }
@@ -89,7 +89,7 @@ fn readers_see_only_whole_states_during_commit() {
     writer
         .commit_until(&mut |step| {
             let scan = Scan::open(dir.as_path(), Limits::default()).unwrap();
-            seen.push((step, scan.pages().to_vec()));
+            seen.push((step, scan.pages().unwrap().to_vec()));
         })
         .unwrap();
 

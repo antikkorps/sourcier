@@ -56,6 +56,7 @@ fn urls(d: &std::path::Path) -> Vec<String> {
     Scan::open(d, Limits::default())
         .unwrap()
         .pages()
+        .unwrap()
         .iter()
         .map(|p| p.url.clone())
         .collect()

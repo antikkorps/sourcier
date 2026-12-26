@@ -2,7 +2,7 @@ use super::check::valid;
 use super::file::{self, io};
 use super::lock::{self, StoreLock};
 use super::scratch;
-use super::{FILE, Page, SCRATCH, format};
+use super::{FILE, Page, SCRATCH, v2};
 use crate::{Error, Settings};
 use std::collections::HashMap;
 use std::fs;
@@ -22,8 +22,9 @@ pub struct Writer {
     pages: Vec<Option<Page>>,
     /// Where each live page is. Only looked up, never walked.
     at: HashMap<String, usize>,
-    /// The live passages and the bytes their file would take, counted as
-    /// pages come and go: a limit is refused when a page is given.
+    /// The live passages and the bytes their file takes before its lists,
+    /// counted as pages come and go: a limit they pass is refused when a
+    /// page is given, the file's whole size at commit.
     passages: usize,
     bytes: usize,
     // Held for the writer's lifetime; StoreLock releases it explicitly.
@@ -44,10 +45,10 @@ impl Writer {
         // An empty store is a file too: a limit that cannot hold it would let
         // a commit write what no one could open again.
         settings.limits.usable()?;
-        if format::HEADER > settings.limits.store_bytes {
+        if v2::HEAD > settings.limits.store_bytes {
             return Err(Error::StoreTooLarge {
                 limit: settings.limits.store_bytes,
-                bytes: format::HEADER,
+                bytes: v2::HEAD,
             });
         }
         fs::create_dir_all(dir).map_err(io("creating the store's directory"))?;
@@ -62,11 +63,11 @@ impl Writer {
             pages: Vec::new(),
             at: HashMap::new(),
             passages: 0,
-            bytes: format::HEADER,
+            bytes: v2::HEAD,
             _lock,
         };
         for page in pages {
-            let size = format::size(&page).ok_or(Error::Overflow)?;
+            let size = v2::size(&page).ok_or(Error::Overflow)?;
             writer.put(page, size);
         }
         Ok(writer)
@@ -85,9 +86,9 @@ impl Writer {
     pub fn replace(&mut self, page: Page) -> Result<(), Error> {
         let limits = self.settings.limits;
         valid(&page, &limits)?;
-        let size = format::size(&page).ok_or(Error::Overflow)?;
+        let size = v2::size(&page).ok_or(Error::Overflow)?;
         let old = self.at.get(&page.url).and_then(|&i| self.pages[i].as_ref());
-        let (had, took) = old.map_or((0, 0), |p| (p.passages.len(), format::size(p).unwrap_or(0)));
+        let (had, took) = old.map_or((0, 0), |p| (p.passages.len(), v2::size(p).unwrap_or(0)));
         let kept = if page.passages.is_empty() { 0 } else { size };
         let passages = self.passages - had + page.passages.len();
         let bytes = (self.bytes - took)
@@ -137,7 +138,7 @@ impl Writer {
     fn take_out(&mut self, url: &str) {
         if let Some(page) = self.at.remove(url).and_then(|i| self.pages[i].take()) {
             self.passages -= page.passages.len();
-            self.bytes -= format::size(&page).unwrap_or(0);
+            self.bytes -= v2::size(&page).unwrap_or(0);
         }
         if self.pages.len() > 2 * self.at.len() + 16 {
             self.close_holes();
@@ -166,7 +167,15 @@ impl Writer {
     pub(crate) fn commit_until(&mut self, reached: &mut dyn FnMut(Step)) -> Result<(), Error> {
         self.close_holes();
         let live: Vec<&Page> = self.pages.iter().flatten().collect();
-        let bytes = format::encode(&live, self.settings.accents, self.bytes)?;
+        let bytes = v2::encode(&live, self.settings.accents)?;
+        // The lists' size is known once they are built: over the limit,
+        // nothing is written and the store stays as it was.
+        if bytes.len() > self.settings.limits.store_bytes {
+            return Err(Error::StoreTooLarge {
+                limit: self.settings.limits.store_bytes,
+                bytes: bytes.len(),
+            });
+        }
         let scratch = self.dir.join(SCRATCH);
         let mut file = scratch::create(&self.dir)?;
         let (first, rest) = bytes.split_at(bytes.len() / 2);

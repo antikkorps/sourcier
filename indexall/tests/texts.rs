@@ -24,8 +24,8 @@ fn scan() -> Scan {
     Scan::open(&d, Limits::default()).unwrap()
 }
 
-fn line<'a>(c: &Counted<'a>) -> (&'a str, &'a str, u64, usize) {
-    let (page, passage) = (c.found.page, c.found.passage);
+fn line(c: &Counted) -> (&str, &str, u64, usize) {
+    let (page, passage) = (&c.found.page, &c.found.passage);
     (
         page.url.as_str(),
         passage.text.as_str(),
@@ -34,9 +34,10 @@ fn line<'a>(c: &Counted<'a>) -> (&'a str, &'a str, u64, usize) {
     )
 }
 
-fn shown(scan: &Scan, each: Each, hits: usize) -> Vec<(&str, &str, u64, usize)> {
+fn shown(scan: &Scan, each: Each, hits: usize) -> Vec<(&'static str, &'static str, u64, usize)> {
+    // The hits own their texts; a test keeps them for as long as it runs.
     let found = scan.search_texts("comet", Match::Any, hits, each).unwrap();
-    found.iter().map(line).collect()
+    found.leak().iter().map(line).collect()
 }
 
 #[test]
@@ -67,7 +68,7 @@ fn every_passage_is_given_when_asked_and_search_is_that() {
         ]
     );
     let counted = scan.search_texts("comet", Match::Any, 10, Each::Passage);
-    let found: Vec<_> = counted.unwrap().iter().map(|c| c.found).collect();
+    let found: Vec<_> = counted.unwrap().into_iter().map(|c| c.found).collect();
     assert_eq!(scan.search("comet", Match::Any, 10).unwrap(), found);
 }
 
@@ -78,7 +79,7 @@ fn the_score_of_a_text_is_the_score_of_its_passage() {
         let found = scan
             .search_texts("comet sun", Match::Any, 10, each)
             .unwrap();
-        let of = |c: &Counted<'_>| (c.found.passage.text.clone(), c.found.score);
+        let of = |c: &Counted| (c.found.passage.text.clone(), c.found.score);
         found.iter().map(of).collect::<Vec<_>>()
     };
     let (texts, mut passages) = (score(Each::Text), score(Each::Passage));
@@ -133,7 +134,8 @@ fn a_text_that_does_not_hold_every_word_is_left_out_with_all_its_places() {
         scan.search_texts("comet road", Match::All, 10, each)
             .unwrap()
     };
-    let texts: Vec<_> = all(Each::Text).iter().map(line).collect();
+    let found = all(Each::Text);
+    let texts: Vec<_> = found.iter().map(line).collect();
     assert_eq!(texts, [("https://a.test/part", "comet sun road", 9, 3)]);
     assert_eq!(all(Each::Passage).len(), 4);
 }
@@ -171,7 +173,7 @@ fn the_place_shown_keeps_its_own_kind_of_passage() {
     let scan = Scan::open(&d, Limits::default()).unwrap();
     let kinds = |each| {
         let found = scan.search_texts("comet", Match::Any, 10, each).unwrap();
-        let kind = |c: &Counted<'_>| (c.found.passage.preformatted, c.also);
+        let kind = |c: &Counted| (c.found.passage.preformatted, c.also);
         found.iter().map(kind).collect::<Vec<_>>()
     };
     assert_eq!(kinds(Each::Text), [(true, 1)]);

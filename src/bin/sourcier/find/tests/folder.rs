@@ -21,7 +21,11 @@ pub(super) fn read(query: &str, from: &Path, dir: &Path, more: &str) -> Ran {
 
 pub(super) fn kept(dir: &Path) -> Vec<String> {
     let scan = Scan::open(dir, Settings::default().limits).unwrap();
-    scan.pages().iter().map(|p| p.url.clone()).collect()
+    scan.pages()
+        .unwrap()
+        .iter()
+        .map(|p| p.url.clone())
+        .collect()
 }
 
 const NOTES: [(&str, &[u8]); 7] = [

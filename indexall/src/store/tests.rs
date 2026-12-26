@@ -121,7 +121,7 @@ fn a_commit_killed_at_each_step_leaves_the_old_file_or_the_new_whole() {
         drop(w);
         let read = Scan::open(&d, Limits::default()).unwrap();
         assert_eq!(
-            read.pages().len(),
+            read.pages().unwrap().len(),
             if published { 2 } else { 1 },
             "after {step:?}"
         );
@@ -161,6 +161,7 @@ fn a_writer_keeps_writing_to_the_store_it_locked_when_the_process_moves() {
     let ours = Scan::open(&d.join("here").join("store"), Limits::default()).unwrap();
     assert_eq!(
         ours.pages()
+            .unwrap()
             .iter()
             .map(|p| p.url.as_str())
             .collect::<Vec<_>>(),
@@ -191,4 +192,60 @@ fn the_holes_a_writer_keeps_stay_within_twice_its_pages() {
         ],
     );
     assert!(std::fs::read(d.join(FILE)).unwrap() == fresh);
+}
+
+#[test]
+fn a_reader_opening_while_a_store_passes_to_format_2_sees_one_state_or_the_other() {
+    use super::test_support::committed_v1;
+    let d = dir();
+    let pages = [
+        page("https://a.test/", "one"),
+        page("https://b.test/", "two"),
+    ];
+    let old = committed_v1(&d, &pages);
+    // Put back as a writer of format 1 did: whole, by a rename.
+    let back = || {
+        std::fs::write(d.join("old.bin"), &old).unwrap();
+        std::fs::rename(d.join("old.bin"), d.join(FILE)).unwrap();
+    };
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|s| {
+        let reader = s.spawn(|| {
+            let mut refused = Vec::new();
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                if let Err(e) = Scan::open(&d, Limits::default()).and_then(|scan| scan.pages()) {
+                    refused.push(e);
+                }
+            }
+            refused
+        });
+        for _ in 0..300 {
+            back();
+            Writer::open(&d, &Settings::default())
+                .unwrap()
+                .commit()
+                .unwrap();
+        }
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(reader.join().unwrap(), []);
+    });
+}
+
+#[test]
+fn two_threads_searching_one_opened_store_get_the_same_answers() {
+    let d = dir();
+    let texts = ["comet sun road", "comet comet", "leaf road sun", "sea lake"];
+    let pages: Vec<_> = (0..40)
+        .map(|i| page(&format!("https://a.test/{i}"), texts[i % 4]))
+        .collect();
+    committed(&d, &pages);
+    let scan = Scan::open(&d, Limits::default()).unwrap();
+    let asked = |query: &str| scan.search(query, crate::Match::Any, 7).unwrap();
+    let alone = [asked("comet road"), asked("\"comet sun\" lake")];
+    std::thread::scope(|s| {
+        let both = [(); 4].map(|_| {
+            s.spawn(|| (0..50).all(|_| [asked("comet road"), asked("\"comet sun\" lake")] == alone))
+        });
+        assert!(both.into_iter().all(|t| t.join().unwrap()));
+    });
 }

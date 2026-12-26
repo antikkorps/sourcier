@@ -68,7 +68,11 @@ fn a_document_is_found_by_its_passages_with_where_they_sit() {
     let found = scan
         .search("In what year was Varnelle founded?", Match::Any, 1)
         .unwrap();
-    let (hit, from) = (found[0].passage, found[0].page);
+    let (hit, from) = (&found[0].passage, &found[0].page);
+    // A hit shows its page's address and title; the page's other passages
+    // are read with the pages.
+    let pages = scan.pages().unwrap();
+    let kept = pages.iter().find(|p| p.url == from.url).unwrap();
     assert_eq!(
         (from.url.as_str(), from.title.as_str()),
         ("https://a.test/varnelle", "Varnelle")
@@ -78,7 +82,7 @@ fn a_document_is_found_by_its_passages_with_where_they_sit() {
         (1_700_000_000, &first.page_sha256)
     );
     // Each passage kept is the slice of the extracted text its offsets name.
-    for p in &from.passages {
+    for p in &kept.passages {
         assert_eq!(
             p.text,
             first.extracted_text[p.start as usize..p.end as usize]
@@ -86,7 +90,7 @@ fn a_document_is_found_by_its_passages_with_where_they_sit() {
     }
     assert!(hit.text.contains("1432"));
     assert!(
-        from.passages
+        kept.passages
             .iter()
             .any(|p| p.preformatted && p.text.contains("  line two"))
     );
@@ -101,6 +105,7 @@ fn a_document_is_found_by_its_passages_with_where_they_sit() {
     let scan = Scan::open(&dir, indexall::Limits::default()).unwrap();
     assert_eq!(
         scan.pages()
+            .unwrap()
             .iter()
             .map(|p| p.url.as_str())
             .collect::<Vec<_>>(),

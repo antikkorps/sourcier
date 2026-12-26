@@ -5,6 +5,8 @@
 mod check;
 mod file;
 mod format;
+#[cfg(test)]
+mod format1_tests;
 mod lock;
 #[cfg(test)]
 mod malformed_tests;
@@ -18,9 +20,11 @@ mod scratch;
 mod test_support;
 #[cfg(test)]
 mod tests;
+mod v2;
+mod whole;
 mod writer;
 
-pub use scan::{Counted, Each, Found, Scan};
+pub use scan::{Counted, Each, Found, Scan, Source};
 pub use writer::Writer;
 
 /// A page as it was read, with its passages in reading order.

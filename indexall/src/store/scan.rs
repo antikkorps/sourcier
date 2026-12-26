@@ -1,14 +1,40 @@
+use super::v2::Indexed;
+use super::whole::Whole;
 use super::{Page, Passage, file, format};
-use crate::rank::{check_hits, rank_words};
-use crate::{Accents, Error, Hit, Limits, Match, Query, Settings, words};
-use std::collections::HashMap;
+use crate::rank::check_hits;
+use crate::{Accents, Error, Limits, Match, Query, Settings};
+use std::fs::File;
+use std::io::{Read, Seek};
 use std::path::Path;
 
+/// Where a passage was read: its page, without the page's passages.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Source {
+    pub url: String,
+    pub title: String,
+    /// UTC Unix seconds.
+    pub retrieved_at: i64,
+    /// SHA-256 of the page's bytes, 64 lower-case hexadecimal digits.
+    pub page_sha256: String,
+}
+
+impl Source {
+    pub(crate) fn of(page: &Page) -> Self {
+        Self {
+            url: page.url.clone(),
+            title: page.title.clone(),
+            retrieved_at: page.retrieved_at,
+            page_sha256: page.page_sha256.clone(),
+        }
+    }
+}
+
 /// A passage found, with the page it is from and its score in billionths.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Found<'a> {
-    pub page: &'a Page,
-    pub passage: &'a Passage,
+/// It owns what it shows: a search reads the hits it gives, not the store.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub page: Source,
+    pub passage: Passage,
     pub score: u64,
 }
 
@@ -23,119 +49,116 @@ pub enum Each {
 
 /// A passage found, and how many other passages hold the same text, byte
 /// for byte: on other pages or further down its own.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Counted<'a> {
-    pub found: Found<'a>,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Counted {
+    pub found: Found,
     pub also: usize,
 }
 
-/// One committed state of a store, read once: what is committed after does
-/// not change it.
-pub struct Scan {
-    settings: Settings,
-    pages: Vec<Page>,
-    /// Each word met, with the number that stands for it. Only looked up,
-    /// never walked: its order cannot reach a result.
-    known: HashMap<String, u32>,
-    /// Each passage's words as numbers, in reading order, read once here
-    /// rather than at every query.
-    read: Vec<Vec<u32>>,
-    /// Per passage, the first passage with its text and how many hold it.
-    same: Vec<(u32, u32)>,
+/// How a committed state is answered.
+enum How {
+    /// By its lists, read when a search asks for them.
+    Lists(Indexed),
+    /// By every passage, read once at opening: a file in format 1.
+    Whole(Whole),
 }
 
-/// A number no word of the store has: a query's word that is nowhere.
-const NOWHERE: u32 = u32::MAX;
+/// One committed state of a store: what is committed after does not change
+/// it. Opening reads the file's header; a search reads what it needs.
+pub struct Scan {
+    settings: Settings,
+    how: How,
+}
+
+/// Whether the file says it is in format 2. Anything else is left to the
+/// reader of format 1, which says what is wrong with it.
+fn lists(file: &mut File) -> bool {
+    let mut start = [0_u8; 12];
+    file.read_exact(&mut start).is_ok() && start == *b"indexall\x02\0\0\0"
+}
+
+/// A file in format 1, read whole from the handle that told its format: a
+/// commit between two openings could put another file under the name.
+fn whole(mut file: File, limits: &Limits) -> Result<(Accents, How), Error> {
+    file.rewind().map_err(file::io("reading the store"))?;
+    let bytes = file::all(&file, limits)?;
+    let (pages, accents) = format::decode(&bytes, limits)?;
+    Ok((accents, How::Whole(Whole::new(pages, accents)?)))
+}
 
 impl Scan {
-    /// Reads the store's committed state, by its own accent rule.
+    /// Opens the store's committed state, by its own accent rule.
     pub fn open(dir: &Path, limits: Limits) -> Result<Self, Error> {
         limits.usable()?;
-        let bytes = file::read(dir, &limits)?.ok_or(Error::NoStore)?;
-        let (pages, accents) = format::decode(&bytes, &limits)?;
-        let (mut known, mut read) = (HashMap::new(), Vec::new());
-        for passage in pages.iter().flat_map(|p| &p.passages) {
-            let numbered = words(&passage.text, accents).into_iter().map(|w| {
-                let next = known.len() as u32;
-                *known.entry(w).or_insert(next)
-            });
-            read.push(numbered.collect());
-        }
+        let mut file = file::open(dir)?.ok_or(Error::NoStore)?;
+        let (accents, how) = match lists(&mut file) {
+            true => {
+                let index = Indexed::open(file, limits)?;
+                (index.head.accents, How::Lists(index))
+            }
+            false => whole(file, &limits)?,
+        };
         let settings = Settings { accents, limits };
-        let same = same(&pages)?;
-        Ok(Self {
-            settings,
-            pages,
-            known,
-            read,
-            same,
-        })
+        Ok(Self { settings, how })
     }
 
     pub fn accents(&self) -> Accents {
         self.settings.accents
     }
 
-    /// The pages, in the order they were last read.
-    pub fn pages(&self) -> &[Page] {
-        &self.pages
+    /// How many pages and how many passages the store holds.
+    pub fn counts(&self) -> (usize, usize) {
+        match &self.how {
+            How::Lists(index) => (index.head.pages as usize, index.head.passages as usize),
+            How::Whole(whole) => (whole.pages().len(), whole.passages()),
+        }
     }
 
-    /// The best `hits` passages for `text`, best first, by reading every one.
-    pub fn search(&self, text: &str, mode: Match, hits: usize) -> Result<Vec<Found<'_>>, Error> {
+    /// Every page, in the order they were last read. This reads the whole
+    /// store, which a search does not.
+    pub fn pages(&self) -> Result<Vec<Page>, Error> {
+        match &self.how {
+            How::Lists(index) => index.pages(),
+            How::Whole(whole) => Ok(whole.pages().to_vec()),
+        }
+    }
+
+    /// Checks the whole file, which opening does not: that not a byte
+    /// differs from what was written, and that its lists say what its texts
+    /// do. This reads the whole store. A file in format 1 was read and
+    /// checked whole when it was opened.
+    pub fn verify(&self) -> Result<(), Error> {
+        match &self.how {
+            How::Lists(index) => index.verify(),
+            How::Whole(_) => Ok(()),
+        }
+    }
+
+    /// The best `hits` passages for `text`, best first.
+    pub fn search(&self, text: &str, mode: Match, hits: usize) -> Result<Vec<Found>, Error> {
         let counted = self.search_texts(text, mode, hits, Each::Passage)?;
-        Ok(counted.iter().map(|c| c.found).collect())
+        Ok(counted.into_iter().map(|c| c.found).collect())
     }
 
     /// The best `hits` for `text`, best first: passages, or distinct texts.
-    /// The scores are the same either way, since every passage is read; a
-    /// text's passages have one score, so its first place is its best.
+    /// The scores are the same either way, since every passage weighs in
+    /// them; a text's passages have one score, so its first place is its
+    /// best.
     pub fn search_texts(
         &self,
         text: &str,
         mode: Match,
         hits: usize,
         each: Each,
-    ) -> Result<Vec<Counted<'_>>, Error> {
+    ) -> Result<Vec<Counted>, Error> {
         // The query's limits are checked before anything else, the number
         // of hits asked included (docs/SPEC.md, "A query").
         let query = Query::parse(text, mode, &self.settings)?;
         check_hits(hits, &self.settings)?;
-        let number = |w: &String| self.known.get(w).copied().unwrap_or(NOWHERE);
-        let numbers = |c: &Vec<String>| c.iter().map(number).collect();
-        let clauses: Vec<Vec<u32>> = query.clauses().iter().map(numbers).collect();
-        let shown = |i: usize| each == Each::Passage || self.same[i].0 as usize == i;
-        let ranked = rank_words(&self.read, &clauses, mode == Match::All, hits, shown)?;
-        let pages = self.pages.iter();
-        let all: Vec<_> = pages
-            .flat_map(|page| page.passages.iter().map(move |p| (page, p)))
-            .collect();
-        let counted = |hit: &Hit| Counted {
-            found: Found {
-                page: all[hit.passage].0,
-                passage: all[hit.passage].1,
-                score: hit.score,
-            },
-            also: self.same[hit.passage].1 as usize - 1,
-        };
-        Ok(ranked.iter().map(counted).collect())
+        let (clauses, all) = (query.clauses(), mode == Match::All);
+        match &self.how {
+            How::Lists(index) => index.counted(&index.search(clauses, all, hits, each)?),
+            How::Whole(whole) => Ok(whole.counted(&whole.search(clauses, all, hits, each)?)),
+        }
     }
-}
-
-/// Per passage in reading order, the first passage with the same text and
-/// the number of passages that hold it. A store past what these numbers
-/// hold is refused, not miscounted.
-fn same(pages: &[Page]) -> Result<Vec<(u32, u32)>, Error> {
-    let mut first: HashMap<&str, u32> = HashMap::new();
-    let mut same: Vec<(u32, u32)> = Vec::new();
-    for passage in pages.iter().flat_map(|p| &p.passages) {
-        let next = u32::try_from(same.len()).map_err(|_| Error::Overflow)?;
-        let at = *first.entry(&passage.text).or_insert(next);
-        same.push((at, 0));
-        same[at as usize].1 += 1;
-    }
-    for i in 0..same.len() {
-        same[i].1 = same[same[i].0 as usize].1;
-    }
-    Ok(same)
 }
