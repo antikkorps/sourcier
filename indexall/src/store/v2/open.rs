@@ -30,6 +30,14 @@ pub(crate) struct Word {
     places: u32,
 }
 
+impl Word {
+    /// What reading its lists costs: the passages that hold it and, when
+    /// its places are read too, their bytes.
+    pub(crate) fn work(&self, places: bool) -> u64 {
+        u64::from(self.holding) + u64::from(self.places) * u64::from(places)
+    }
+}
+
 impl Indexed {
     fn new(bytes: Bytes, len: u64, limits: Limits) -> Result<Self, Error> {
         if len > limits.store_bytes as u64 {
@@ -121,11 +129,10 @@ impl Indexed {
             let middle = low + (high - low) / 2;
             let row = self.read(Part::Words, middle * WORD_ROW as u64, WORD_ROW)?;
             let (at, len) = (u64::from(le32(&row, 0)), le32(&row, 4) as usize);
-            match self
-                .read(Part::Letters, at, len)?
-                .as_ref()
-                .cmp(word.as_bytes())
-            {
+            // One byte past the word asked is enough to tell a longer one
+            // apart: a row cannot make a lookup read more than it compares.
+            let letters = self.read(Part::Letters, at, len.min(word.len() + 1))?;
+            match letters.as_ref().cmp(word.as_bytes()) {
                 Ordering::Less => low = middle + 1,
                 Ordering::Greater => high = middle,
                 Ordering::Equal => return self.word(&row).map(Some),
@@ -142,10 +149,19 @@ impl Indexed {
                 "a word is held by more passages than the store has",
             ));
         }
+        // Each passage of a list is two numbers of one to five bytes: a
+        // row that says otherwise would have a search read what the time
+        // rule did not count.
+        let (held, entries) = (u64::from(le32(row, 20)), u64::from(holding));
+        if held < 2 * entries || held > 10 * entries {
+            return Err(Error::Corrupt(
+                "a word's list is not the size of what it holds",
+            ));
+        }
         Ok(Word {
             holding,
             at: le64(row, 8),
-            held: le32(row, 20),
+            held: held as u32,
             places: le32(row, 24),
         })
     }

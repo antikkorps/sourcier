@@ -79,13 +79,10 @@ impl Indexed {
 
     /// The passages that hold these words in a row, each with how often:
     /// overlapping occurrences each count, as in the scan.
-    fn phrase(&self, words: &[String]) -> Result<Held, Error> {
+    fn phrase(&self, words: &[Word]) -> Result<Held, Error> {
         let mut lists = Vec::with_capacity(words.len());
         for word in words {
-            match self.find(word)? {
-                Some(row) => lists.push(self.placed(&row)?),
-                None => return Ok(Vec::new()),
-            }
+            lists.push(self.placed(word)?);
         }
         let (first, rest) = lists.split_first_mut().expect("a clause has a word");
         let (mut found, mut from) = (Vec::new(), 0);
@@ -107,12 +104,9 @@ impl Indexed {
         Ok(found)
     }
 
-    fn clause(&self, clause: &[String]) -> Result<Held, Error> {
-        match clause {
-            [word] => match self.find(word)? {
-                Some(row) => self.held_by(&row),
-                None => Ok(Vec::new()),
-            },
+    fn clause(&self, rows: &[Word]) -> Result<Held, Error> {
+        match rows {
+            [word] => self.held_by(word),
             words => self.phrase(words),
         }
     }
@@ -154,9 +148,14 @@ impl Indexed {
         hits: usize,
         each: Each,
     ) -> Result<Vec<Hit>, Error> {
+        let Some(found) = self.allowed(clauses, all)? else {
+            return Ok(Vec::new());
+        };
         let (mut held, mut weights) = (Vec::new(), Vec::new());
-        for (k, clause) in clauses.iter().enumerate() {
-            let list = self.clause(clause)?;
+        for (k, rows) in found.iter().enumerate() {
+            let list = rows
+                .as_deref()
+                .map_or(Ok(Vec::new()), |rows| self.clause(rows))?;
             weights.push(idf(self.head.passages, list.len() as u64)?);
             held.extend(list.into_iter().map(|(p, f)| (p, k, u64::from(f))));
         }

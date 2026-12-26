@@ -40,6 +40,9 @@ pub struct Limits {
     pub title_bytes: usize,
     /// The size of the store's file.
     pub store_bytes: usize,
+    /// What a search may read of the store's lists (docs/SPEC.md, "The
+    /// time rule"): over it, a search is refused before it reads them.
+    pub work: usize,
 }
 
 impl Limits {
@@ -55,6 +58,7 @@ impl Limits {
             ("passage_bytes", self.passage_bytes),
             ("passages", self.passages),
             ("url_bytes", self.url_bytes),
+            ("work", self.work),
         ];
         match limits.iter().find(|(_, limit)| *limit == 0) {
             Some((name, _)) => Err(Error::InvalidLimit(name)),
@@ -74,6 +78,7 @@ impl Default for Limits {
             url_bytes: 8192,
             title_bytes: 65_536,
             store_bytes: 128 << 20,
+            work: 10_000_000,
         }
     }
 }

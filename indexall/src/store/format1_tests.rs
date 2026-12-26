@@ -170,3 +170,36 @@ fn a_group_of_passages_over_what_the_file_announces_is_refused_before_it_is_read
     let pages = Some(Error::Corrupt("more pages than passages"));
     assert_eq!(Scan::open(&d, Limits::default()).err(), pages);
 }
+
+#[test]
+fn a_store_in_format_1_costs_every_word_of_its_passages_whatever_is_asked() {
+    let d = committed(&[page("a", &["one two", "three"])]);
+    let asked = |work: usize| {
+        let limits = Limits {
+            work,
+            ..Limits::default()
+        };
+        let scan = Scan::open(&d, limits).unwrap();
+        scan.search("nowhere", crate::Match::Any, 3)
+            .map(|f| f.len())
+    };
+    assert_eq!(asked(2), Err(Error::TooMuchWork { limit: 2, work: 3 }));
+    assert_eq!(asked(3), Ok(0));
+    // The query's own limits and the hits are said first, here too.
+    let limits = Limits {
+        work: 2,
+        query_words: 1,
+        ..Limits::default()
+    };
+    let scan = Scan::open(&d, limits).unwrap();
+    let words = Error::TooManyWords { limit: 1, words: 2 };
+    assert_eq!(
+        scan.search("one two", crate::Match::Any, 3).err(),
+        Some(words)
+    );
+    let hits = scan.search("one", crate::Match::Any, 0).err();
+    assert!(
+        matches!(hits, Some(Error::HitsOutOfRange { .. })),
+        "{hits:?}"
+    );
+}

@@ -130,3 +130,11 @@ fn a_store_written_under_the_other_accent_rule_is_refused_when_only_asked() {
     }
     assert!(s.asked.is_empty());
 }
+
+#[test]
+fn a_search_over_the_work_allowed_is_a_refusal_not_a_wrong_command() {
+    let over = indexall::Error::TooMuchWork { limit: 1, work: 2 };
+    let failure = super::super::searched(over);
+    let said = "the search's work would be 2, over the limit of 1";
+    assert_eq!((failure.0, failure.1.as_str()), (3, said));
+}
