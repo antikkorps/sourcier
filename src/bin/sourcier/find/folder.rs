@@ -122,7 +122,10 @@ fn forget(writer: &mut Writer, name: &str, found: &BTreeSet<String>) -> usize {
     let ours = format!("file:{name}/");
     let gone = |url: &&str| url.starts_with(&ours) && !found.contains(*url);
     let gone: Vec<String> = writer.urls().filter(gone).map(str::to_owned).collect();
-    gone.iter().for_each(|url| writer.remove(url));
+    // These are the store's own addresses: it kept them, it takes them out.
+    for url in &gone {
+        writer.remove(url).expect("an address the store holds");
+    }
     gone.len()
 }
 

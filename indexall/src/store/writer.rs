@@ -43,6 +43,7 @@ impl Writer {
     pub fn open(dir: &Path, settings: &Settings) -> Result<Self, Error> {
         // An empty store is a file too: a limit that cannot hold it would let
         // a commit write what no one could open again.
+        settings.limits.usable()?;
         if format::HEADER > settings.limits.store_bytes {
             return Err(Error::StoreTooLarge {
                 limit: settings.limits.store_bytes,
@@ -104,7 +105,7 @@ impl Writer {
                 bytes,
             });
         }
-        self.remove(&page.url);
+        self.take_out(&page.url);
         if !page.passages.is_empty() {
             self.put(page, size);
         }
@@ -116,8 +117,24 @@ impl Writer {
         self.pages.iter().flatten().map(|p| p.url.as_str())
     }
 
-    /// Takes out the page read at `url`, if there is one.
-    pub fn remove(&mut self, url: &str) {
+    /// Takes out the page read at `url`, if there is one. An address the
+    /// store could not keep is refused as it is when a page is given: a
+    /// removal is bounded like every other call.
+    pub fn remove(&mut self, url: &str) -> Result<(), Error> {
+        if url.len() > self.settings.limits.url_bytes {
+            return Err(Error::UrlTooLong {
+                limit: self.settings.limits.url_bytes,
+                bytes: url.len(),
+            });
+        }
+        if url.is_empty() {
+            return Err(Error::InvalidPage("its URL is empty"));
+        }
+        self.take_out(url);
+        Ok(())
+    }
+
+    fn take_out(&mut self, url: &str) {
         if let Some(page) = self.at.remove(url).and_then(|i| self.pages[i].take()) {
             self.passages -= page.passages.len();
             self.bytes -= format::size(&page).unwrap_or(0);

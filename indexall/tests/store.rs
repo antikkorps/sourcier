@@ -71,8 +71,8 @@ fn a_page_read_again_replaces_its_passages_and_goes_last() {
     assert_eq!(scan.search("eins", Match::Any, 3).unwrap().len(), 1);
     // A page with no passage left, and a removal, take the page out.
     w.replace(page("b", &[])).unwrap();
-    w.remove("c");
-    w.remove("never there");
+    w.remove("c").unwrap();
+    w.remove("never there").unwrap();
     w.commit().unwrap();
     assert_eq!(urls(&open(&d)), ["a"]);
 }
@@ -478,7 +478,7 @@ fn a_page_replaced_is_not_counted_twice_and_a_url_is_compared_whole() {
     // Two passages replace two: still three in all, at the limit.
     w.replace(page("a", &["uno", "dos"])).unwrap();
     // Removing "a" leaves "ab".
-    w.remove("a");
+    w.remove("a").unwrap();
     w.replace(page("c", &["x", "y"])).unwrap();
     assert_eq!(
         w.replace(page("d", &["z"])),
@@ -619,6 +619,9 @@ fn a_file_well_formed_and_impossible_is_refused_by_the_reader_and_by_the_writer(
     // The second page given the first one's URL: a removal would leave one behind.
     let second_url = at(b"\x01\0\0\0b") + 4;
     assert_eq!(refused(&|b| b[second_url] = b'a'), (true, true));
+    // And said for what it is: one message a fault, not two faults in one (#76).
+    let twice = Some(Error::Corrupt("a page kept twice"));
+    assert_eq!(Scan::open(&d, Limits::default()).err(), twice);
     // A digest that is not hexadecimal.
     let digest = at(b"0123456789abcdef");
     assert_eq!(refused(&|b| b[digest] = b'g'), (true, true));
@@ -785,5 +788,71 @@ fn a_search_over_a_query_limit_says_so_before_it_looks_at_the_hits() {
             limit: 32,
             words: 40
         })
+    );
+}
+
+#[test]
+fn removing_a_page_asks_of_its_address_what_keeping_one_does() {
+    // #76: a removal is given an address like any other call, so it is
+    // bounded and refused like one, and says so.
+    let d = dir();
+    let mut w = Writer::open(&d, &Settings::default()).unwrap();
+    w.replace(page("a", &["kept"])).unwrap();
+    assert_eq!(w.remove(""), Err(Error::InvalidPage("its URL is empty")));
+    let long = "u".repeat(Limits::default().url_bytes + 1);
+    assert_eq!(
+        w.remove(&long),
+        Err(Error::UrlTooLong {
+            limit: 8192,
+            bytes: 8193
+        })
+    );
+    assert_eq!(w.remove("never there"), Ok(()));
+    assert_eq!(w.remove("a"), Ok(()));
+    w.commit().unwrap();
+    assert!(urls(&open(&d)).is_empty());
+}
+
+#[test]
+fn a_limit_of_zero_that_would_refuse_everything_is_refused_when_the_store_opens() {
+    // #76: with `hits: 0` every search failed, "between 1 and 0". The
+    // limit is what is wrong, and is named where it is given.
+    let d = committed(&[page("u", &["comet sun"])]);
+    type Set = fn(&mut Limits);
+    let fields: [(&str, Set); 6] = [
+        ("hits", |l| l.hits = 0),
+        ("query_bytes", |l| l.query_bytes = 0),
+        ("query_words", |l| l.query_words = 0),
+        ("passage_bytes", |l| l.passage_bytes = 0),
+        ("passages", |l| l.passages = 0),
+        ("url_bytes", |l| l.url_bytes = 0),
+    ];
+    for (name, zero) in fields {
+        let mut limits = Limits::default();
+        zero(&mut limits);
+        let wrong = Error::InvalidLimit(name);
+        assert_eq!(Scan::open(&d, limits).err(), Some(wrong.clone()), "{name}");
+        let settings = Settings {
+            limits,
+            ..Settings::default()
+        };
+        assert_eq!(
+            Writer::open(&d, &settings).err(),
+            Some(wrong.clone()),
+            "{name}"
+        );
+        let said = format!("the limit {name} is zero: nothing would pass it");
+        assert_eq!(wrong.to_string(), said);
+    }
+    // A title may be empty, so its limit may be zero.
+    let limits = Limits {
+        title_bytes: 0,
+        ..Limits::default()
+    };
+    // The page of this store has a title: it is the title that is refused.
+    let refused = Scan::open(&d, limits).err();
+    assert!(
+        matches!(refused, Some(Error::TitleTooLong { limit: 0, .. })),
+        "{refused:?}"
     );
 }
