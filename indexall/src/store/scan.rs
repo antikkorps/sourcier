@@ -87,7 +87,9 @@ fn whole(mut file: File, limits: &Limits) -> Result<(Accents, How), Error> {
 }
 
 impl Scan {
-    /// Opens the store's committed state, by its own accent rule.
+    /// Opens the store's committed state, by its own accent rule: a reader
+    /// gives limits and no rule, since the store was written under one and
+    /// a query must be read by the same (`accents` says which).
     pub fn open(dir: &Path, limits: Limits) -> Result<Self, Error> {
         limits.usable()?;
         let mut file = file::open(dir)?.ok_or(Error::NoStore)?;

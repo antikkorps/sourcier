@@ -41,6 +41,12 @@ pub(crate) enum Step {
 
 impl Writer {
     /// Takes the store for writing, creating it if nothing is there.
+    ///
+    /// A writer is given the accent rule with the limits, where a reader
+    /// is given limits only: the first commit of a store fixes its rule,
+    /// so a writer must say which, and a store that exists under the other
+    /// rule is refused (`Error::AccentsDiffer`), not rewritten. A reader
+    /// has no rule to choose: it takes the store's.
     pub fn open(dir: &Path, settings: &Settings) -> Result<Self, Error> {
         // An empty store is a file too: a limit that cannot hold it would let
         // a commit write what no one could open again.
