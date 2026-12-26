@@ -61,6 +61,17 @@ fn asked(e: Error) -> Failure {
     Failure(2, e.to_string())
 }
 
+/// A search reads the store as it goes: what it refuses there is the
+/// store's, what it refuses of the query is the caller's.
+fn searched(e: Error) -> Failure {
+    use Error::*;
+    match e {
+        PassageTooLong { .. } | UrlTooLong { .. } | TitleTooLong { .. } => store(e),
+        Corrupt(_) | Io { .. } => store(e),
+        _ => asked(e),
+    }
+}
+
 pub fn run<T: ExploreTransport<Error = NetError>>(
     f: Find,
     transport: impl FnOnce(Duration) -> T,
@@ -86,6 +97,6 @@ pub fn run<T: ExploreTransport<Error = NetError>>(
     }
     let found = scan
         .search_texts(&f.query, f.mode, f.hits, f.each)
-        .map_err(asked)?;
+        .map_err(searched)?;
     output::emit(out, &f, &scan, &found).map_err(crate::written)
 }

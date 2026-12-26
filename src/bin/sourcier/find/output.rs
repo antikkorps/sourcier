@@ -9,7 +9,7 @@ const PREFIX: &str = r#"{"schema":"sourcier-find-v2","type":"#;
 
 fn hit(out: &mut impl Write, rank: usize, counted: &Counted) -> io::Result<()> {
     let found = &counted.found;
-    let (page, passage) = (found.page, found.passage);
+    let (page, passage) = (&found.page, &found.passage);
     write!(
         out,
         r#"{PREFIX}"hit","rank":{rank},"score":{},"also":{},"url":{},"title":{},"#,
@@ -35,8 +35,7 @@ fn hit(out: &mut impl Write, rank: usize, counted: &Counted) -> io::Result<()> {
 }
 
 pub fn emit(out: &mut impl Write, f: &Find, scan: &Scan, found: &[Counted]) -> io::Result<()> {
-    let pages = scan.pages();
-    let passages: usize = pages.iter().map(|p| p.passages.len()).sum();
+    let (pages, passages) = scan.counts();
     let mode = match f.mode {
         Match::Any => "any",
         Match::All => "all",
@@ -49,7 +48,7 @@ pub fn emit(out: &mut impl Write, f: &Find, scan: &Scan, found: &[Counted]) -> i
         out,
         r#"{PREFIX}"search","query":{},"match":"{mode}","same_text":"{same}","pages":{},"passages":{passages},"hits":{}}}"#,
         Json(&f.query),
-        pages.len(),
+        pages,
         found.len()
     )?;
     for (i, h) in found.iter().enumerate() {

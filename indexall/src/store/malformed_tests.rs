@@ -1,6 +1,8 @@
-//! Exhaustive small-input checks for the on-disk decoder.
+//! Exhaustive small-input checks for the on-disk decoders: format 1, which
+//! a reader and a writer accept or refuse together, and format 2, which a
+//! reader opens by its header and a writer checks whole.
 
-use super::test_support::{Rng, committed, dir, page};
+use super::test_support::{Rng, committed, committed_v1, dir, page};
 use super::{FILE, Writer};
 use crate::{Error, Limits, Scan, Settings};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -24,18 +26,22 @@ fn is_data_error(error: &Error) -> bool {
     !matches!(error, Error::WriterBusy | Error::NoStore | Error::Io { .. })
 }
 
-fn roundtrip(bytes: &[u8], scan: &Scan) {
+/// What a reader accepted, a writer keeps: written again, in format 2, the
+/// pages are the same.
+fn roundtrip(scan: &Scan) {
     let dir = dir();
     let settings = Settings {
         accents: scan.accents(),
         ..Settings::default()
     };
     let mut writer = Writer::open(&dir, &settings).unwrap();
-    for page in scan.pages() {
+    let pages = scan.pages().unwrap();
+    for page in &pages {
         writer.replace(page.clone()).unwrap();
     }
     writer.commit().unwrap();
-    assert_eq!(std::fs::read(dir.join(FILE)).unwrap(), bytes);
+    let again = Scan::open(&dir, Limits::default()).unwrap();
+    assert_eq!(again.pages().unwrap(), pages);
 }
 
 fn check_mutation(dir: &Path, bytes: &[u8]) {
@@ -52,7 +58,7 @@ fn check_mutation(dir: &Path, bytes: &[u8]) {
     match (scan, writer) {
         (Ok(scan), Ok(writer)) => {
             drop(writer);
-            roundtrip(bytes, &scan);
+            roundtrip(&scan);
         }
         (Ok(_), Err(error)) => panic!("writer refused an accepted scan: {error}"),
         (Err(scan_error), Ok(writer)) => {
@@ -76,7 +82,7 @@ fn check_mutation(dir: &Path, bytes: &[u8]) {
 #[test]
 fn every_truncated_store_is_refused_by_scan_and_writer() {
     let dir = dir();
-    let good = committed(
+    let good = committed_v1(
         &dir,
         &[
             page("https://a.test/", "one"),
@@ -105,7 +111,7 @@ fn every_truncated_store_is_refused_by_scan_and_writer() {
 #[test]
 fn accepted_mutations_round_trip_and_arbitrary_bytes_never_panic() {
     let dir = dir();
-    let good = committed(
+    let good = committed_v1(
         &dir,
         &[
             page("https://a.test/", "one"),
@@ -130,4 +136,64 @@ fn accepted_mutations_round_trip_and_arbitrary_bytes_never_panic() {
         check_mutation(&dir, &bytes);
     }
     std::fs::write(dir.join(FILE), good).unwrap();
+}
+
+/// Everything a reader can be asked, on a file it opened.
+fn read_all(scan: &Scan) {
+    for query in ["one", "twö one", "\"one\""] {
+        for mode in [crate::Match::Any, crate::Match::All] {
+            let _ = scan.search(query, mode, 3);
+        }
+    }
+    let _ = scan.pages();
+}
+
+#[test]
+fn a_changed_file_of_format_2_never_makes_a_reader_panic_and_no_writer_builds_on_it() {
+    let dir = dir();
+    let pages = [
+        page("https://a.test/", "one"),
+        page("https://b.test/", "twö one"),
+    ];
+    let good = committed(&dir, &pages);
+    assert_eq!(&good[8..12], &2_u32.to_le_bytes());
+    for at in 0..good.len() {
+        for mask in [1, 3, 0x80, 0xff] {
+            let mut changed = good.clone();
+            changed[at] ^= mask;
+            std::fs::write(dir.join(FILE), &changed).unwrap();
+            if let Ok(scan) = open_scan(&dir) {
+                assert!(
+                    scan.verify().is_err(),
+                    "byte {at} changed by {mask:#x} verifies"
+                );
+                let read = catch_unwind(AssertUnwindSafe(|| read_all(&scan)));
+                assert!(
+                    read.is_ok(),
+                    "a read panicked, byte {at} changed by {mask:#x}"
+                );
+            }
+            match open_writer(&dir, &Settings::default()) {
+                Ok(_) => panic!("a writer built on byte {at} changed by {mask:#x}"),
+                Err(error) => assert!(is_data_error(&error), "byte {at}: {error}"),
+            }
+        }
+    }
+    for cut in 0..good.len() {
+        std::fs::write(dir.join(FILE), &good[..cut]).unwrap();
+        assert!(
+            open_scan(&dir).is_err(),
+            "a reader opened the file cut at {cut}"
+        );
+        assert!(
+            open_writer(&dir, &Settings::default()).is_err(),
+            "cut at {cut}"
+        );
+    }
+    std::fs::write(dir.join(FILE), &good).unwrap();
+    let scan = open_scan(&dir).unwrap();
+    assert_eq!(
+        (scan.verify(), scan.pages().unwrap()),
+        (Ok(()), pages.to_vec())
+    );
 }

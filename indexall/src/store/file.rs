@@ -2,7 +2,7 @@
 //! is checked is the size of what is read, even if the file is replaced
 //! meanwhile.
 
-use super::{FILE, format};
+use super::{FILE, format, v2};
 use crate::{Error, Limits, Page, Settings};
 use std::fs::File;
 use std::io::{ErrorKind, Read};
@@ -47,7 +47,12 @@ pub(crate) fn load_pages(dir: &Path, settings: &Settings) -> Result<Vec<Page>, E
         None => return Ok(Vec::new()),
         Some(bytes) => bytes,
     };
-    let (pages, accents) = format::decode(&bytes, &settings.limits)?;
+    // A file in format 2 is checked against its check value: what a writer
+    // builds on is what was written, not what a damaged file says.
+    let (pages, accents) = match bytes.starts_with(b"indexall\x02\0\0\0") {
+        true => v2::pages(bytes, &settings.limits)?,
+        false => format::decode(&bytes, &settings.limits)?,
+    };
     if accents != settings.accents {
         return Err(Error::AccentsDiffer);
     }

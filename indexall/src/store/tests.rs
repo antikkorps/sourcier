@@ -121,7 +121,7 @@ fn a_commit_killed_at_each_step_leaves_the_old_file_or_the_new_whole() {
         drop(w);
         let read = Scan::open(&d, Limits::default()).unwrap();
         assert_eq!(
-            read.pages().len(),
+            read.pages().unwrap().len(),
             if published { 2 } else { 1 },
             "after {step:?}"
         );
@@ -161,6 +161,7 @@ fn a_writer_keeps_writing_to_the_store_it_locked_when_the_process_moves() {
     let ours = Scan::open(&d.join("here").join("store"), Limits::default()).unwrap();
     assert_eq!(
         ours.pages()
+            .unwrap()
             .iter()
             .map(|p| p.url.as_str())
             .collect::<Vec<_>>(),

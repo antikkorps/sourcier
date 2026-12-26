@@ -55,7 +55,7 @@ fn seed_replacements(writer: &mut Writer, model: &mut Vec<Page>) {
 
 fn check_commit(dir: &Path, model: &[Page]) -> (Vec<u8>, Vec<Page>) {
     let scan = Scan::open(dir, Limits::default()).unwrap();
-    assert_eq!(scan.pages(), model);
+    assert_eq!(scan.pages().unwrap(), model);
     let fresh = new_dir();
     let bytes = committed(&fresh, model);
     assert_eq!(std::fs::read(dir.join(FILE)).unwrap(), bytes);

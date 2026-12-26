@@ -11,21 +11,25 @@ const FORMAT: u32 = 1;
 const SHA_HEX: usize = 64;
 
 /// A length as the file writes it: four bytes, or the store cannot hold it.
+#[cfg(test)]
 fn short(len: usize) -> Result<[u8; 4], Error> {
     u32::try_from(len)
         .map(u32::to_le_bytes)
         .map_err(|_| Error::Overflow)
 }
 
+#[cfg(test)]
 fn put(out: &mut Vec<u8>, text: &str) -> Result<(), Error> {
     out.extend(short(text.len())?);
     out.extend(text.as_bytes());
     Ok(())
 }
 
+#[cfg(test)]
 pub(crate) const HEADER: usize = 32;
 
 /// The bytes a page takes in the file, known before any is written.
+#[cfg(test)]
 pub(crate) fn size(page: &Page) -> Option<usize> {
     let fixed = 4 + 4 + 8 + SHA_HEX + 4;
     let texts = page.url.len().checked_add(page.title.len())?;
@@ -37,8 +41,9 @@ pub(crate) fn size(page: &Page) -> Option<usize> {
         })
 }
 
-/// The whole store as bytes. `bytes` is their number, already checked
-/// against the limit by the writer: nothing over it is ever built.
+/// The whole store as bytes, as format 1 wrote it: kept for the tests of
+/// its reader. `bytes` is their number.
+#[cfg(test)]
 pub(crate) fn encode(pages: &[&Page], accents: Accents, bytes: usize) -> Result<Vec<u8>, Error> {
     let mut out = Vec::with_capacity(bytes);
     out.extend(MAGIC);

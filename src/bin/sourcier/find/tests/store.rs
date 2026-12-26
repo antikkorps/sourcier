@@ -88,6 +88,7 @@ fn a_passage_limit_under_what_the_store_holds_is_a_refusal() {
         Scan::open(&dir, indexall::Limits::default())
             .unwrap()
             .pages()
+            .unwrap()
             .len(),
         3
     );

@@ -13,8 +13,9 @@ fn committed(pages: &[Page]) -> TestDir {
     w.commit().unwrap();
     d
 }
-fn urls(scan: &Scan) -> Vec<&str> {
-    scan.pages().iter().map(|p| p.url.as_str()).collect()
+fn urls(scan: &Scan) -> Vec<String> {
+    let pages = scan.pages().unwrap();
+    pages.into_iter().map(|p| p.url).collect()
 }
 fn open(d: &Path) -> Scan {
     Scan::open(d, Limits::default()).unwrap()
@@ -27,12 +28,12 @@ fn what_is_committed_is_read_back_and_found_with_its_page() {
         page("https://b.test/", &["leaf road sun", "sea lake road"]),
     );
     let scan = open(&committed(&[a.clone(), b.clone()]));
-    assert_eq!(scan.pages(), [a.clone(), b.clone()]);
+    assert_eq!(scan.pages().unwrap(), [a.clone(), b.clone()]);
     let found = scan.search("comet", Match::Any, 3).unwrap();
     assert_eq!(found.len(), 1);
     assert_eq!(
-        (found[0].page, found[0].passage, found[0].score),
-        (&a, &a.passages[0], 1_655_462_606)
+        (&found[0].page.url, &found[0].passage, found[0].score),
+        (&a.url, &a.passages[0], 1_655_462_606)
     );
     let lake = scan.search("lake", Match::Any, 1).unwrap();
     assert_eq!(
@@ -339,7 +340,7 @@ fn passage_fields_come_back_as_given() {
     p.title = "Un titre — long".into();
     p.retrieved_at = -5;
     p.passages[1].preformatted = true;
-    assert_eq!(open(&committed(&[p.clone()])).pages(), [p]);
+    assert_eq!(open(&committed(&[p.clone()])).pages().unwrap(), [p]);
     let _ = Passage {
         text: String::new(),
         start: 0,
@@ -349,42 +350,30 @@ fn passage_fields_come_back_as_given() {
 }
 
 #[test]
-fn a_file_lying_about_its_counts_is_refused_before_anything_is_reserved() {
-    let d = committed(&[page("https://a.test/", &["one", "two"])]);
-    let file = d.join("passages.bin");
-    let good = std::fs::read(&file).unwrap();
-    let with = |at: usize, bytes: &[u8]| {
-        let mut b = good.clone();
-        b[at..at + bytes.len()].copy_from_slice(bytes);
-        std::fs::write(&file, b).unwrap();
-        Scan::open(&d, Limits::default()).err()
-    };
-    // The header's count of passages, one more and one less than the file holds.
-    assert!(matches!(
-        with(24, &3_u64.to_le_bytes()),
-        Some(Error::Corrupt(_))
-    ));
-    assert!(matches!(
-        with(24, &1_u64.to_le_bytes()),
-        Some(Error::Corrupt(_))
-    ));
-    // A page announcing four thousand million passages: refused, not allocated.
-    let count = 32 + 4 + "https://a.test/".len() + 4 + "Title of https://a.test/".len() + 8 + 64;
-    assert_eq!(good[count..count + 4], 2_u32.to_le_bytes());
-    assert!(matches!(
-        with(count, &u32::MAX.to_le_bytes()),
-        Some(Error::Corrupt(_))
-    ));
-}
-
-#[test]
-fn a_reader_with_narrower_limits_refuses_what_is_over_them() {
+fn a_reader_with_narrower_limits_refuses_what_is_over_them_when_it_reads_it() {
     let p = Page {
         title: "a long title".into(),
         ..page("https://a.test/", &["short", "a longer passage"])
     };
     let d = committed(&[p]);
-    let narrow = |limits: Limits| Scan::open(&d, limits).err();
+    // Opening reads the header: what is over a limit is refused where it
+    // is read, by reading every page as by a search that shows it.
+    let narrow = |limits: Limits| {
+        let scan = Scan::open(&d, limits).unwrap();
+        scan.pages().err()
+    };
+    let limits = Limits {
+        passage_bytes: 15,
+        ..Limits::default()
+    };
+    let scan = Scan::open(&d, limits).unwrap();
+    assert_eq!(scan.search("short", Match::Any, 1).unwrap().len(), 1);
+    let over = Error::PassageTooLong {
+        limit: 15,
+        bytes: 16,
+        passage: 1,
+    };
+    assert_eq!(scan.search("longer", Match::Any, 1).err(), Some(over));
     assert_eq!(
         narrow(Limits {
             url_bytes: 14,
@@ -593,115 +582,6 @@ fn a_writer_too_refuses_a_file_over_its_size_limit() {
 }
 
 #[test]
-fn a_file_well_formed_and_impossible_is_refused_by_the_reader_and_by_the_writer() {
-    let d = committed(&[page("a", &["one"]), page("b", &["two"])]);
-    let file = d.join("passages.bin");
-    let good = std::fs::read(&file).unwrap();
-    let at = |needle: &[u8]| {
-        good.windows(needle.len())
-            .position(|w| w == needle)
-            .unwrap()
-    };
-    let refused = |change: &dyn Fn(&mut Vec<u8>)| {
-        let mut bytes = good.clone();
-        change(&mut bytes);
-        std::fs::write(&file, bytes).unwrap();
-        let scan = matches!(
-            Scan::open(&d, Limits::default()).err(),
-            Some(Error::Corrupt(_))
-        );
-        let writer = matches!(
-            Writer::open(&d, &Settings::default()).err(),
-            Some(Error::Corrupt(_))
-        );
-        (scan, writer)
-    };
-    // The second page given the first one's URL: a removal would leave one behind.
-    let second_url = at(b"\x01\0\0\0b") + 4;
-    assert_eq!(refused(&|b| b[second_url] = b'a'), (true, true));
-    // And said for what it is: one message a fault, not two faults in one (#76).
-    let twice = Some(Error::Corrupt("a page kept twice"));
-    assert_eq!(Scan::open(&d, Limits::default()).err(), twice);
-    // A digest that is not hexadecimal.
-    let digest = at(b"0123456789abcdef");
-    assert_eq!(refused(&|b| b[digest] = b'g'), (true, true));
-    // A passage whose offsets do not span its text, and one flagged neither yes nor no.
-    let passage = at(b"\x03\0\0\0one") - 17;
-    assert_eq!(good[passage + 8..passage + 16], 3_u64.to_le_bytes());
-    assert_eq!(refused(&|b| b[passage + 8] = 2), (true, true));
-    assert_eq!(refused(&|b| b[passage + 16] = 2), (true, true));
-    assert_eq!(refused(&|_| ()), (false, false));
-    // A page kept with no passage at all.
-    let d = committed(&[page("a", &["one"])]);
-    let file = d.join("passages.bin");
-    let mut bytes = std::fs::read(&file).unwrap();
-    let count = bytes
-        .windows(7)
-        .position(|w| w == b"\x03\0\0\0one")
-        .unwrap()
-        - 17
-        - 4;
-    assert_eq!(bytes[count..count + 4], 1_u32.to_le_bytes());
-    bytes.truncate(count);
-    bytes.extend(0_u32.to_le_bytes());
-    bytes[24..32].copy_from_slice(&0_u64.to_le_bytes());
-    std::fs::write(&file, bytes).unwrap();
-    // One page against a total of no passage: refused on the counts, before the page is read.
-    let counts = Some(Error::Corrupt("more pages than passages"));
-    assert_eq!(Scan::open(&d, Limits::default()).err(), counts);
-    assert_eq!(Writer::open(&d, &Settings::default()).err(), counts);
-}
-
-#[test]
-fn a_group_of_passages_over_what_the_file_announces_is_refused_before_it_is_read() {
-    let d = committed(&[page("a", &["x", "y"])]);
-    let file = d.join("passages.bin");
-    let mut bytes = std::fs::read(&file).unwrap();
-    // The file says one passage in all, the page says two, and the second is malformed.
-    bytes[24..32].copy_from_slice(&1_u64.to_le_bytes());
-    let flag = bytes.len() - (4 + 1) - 1;
-    assert_eq!(bytes[flag], 0);
-    bytes[flag] = 2;
-    std::fs::write(&file, bytes).unwrap();
-    let limits = Limits {
-        passages: 1,
-        ..Limits::default()
-    };
-    let counted = Some(Error::Corrupt(
-        "a page holds more passages than the file announces",
-    ));
-    assert_eq!(Scan::open(&d, limits).err(), counted);
-    assert_eq!(
-        Writer::open(
-            &d,
-            &Settings {
-                limits,
-                ..Settings::default()
-            }
-        )
-        .err(),
-        counted
-    );
-    // What counts is what is left of the total once the pages before are read.
-    let d = committed(&[page("a", &["x"]), page("b", &["y", "z"])]);
-    let file = d.join("passages.bin");
-    let mut bytes = std::fs::read(&file).unwrap();
-    bytes[24..32].copy_from_slice(&2_u64.to_le_bytes());
-    let flag = bytes.len() - (4 + 1) - 1;
-    bytes[flag] = 2;
-    std::fs::write(&file, bytes).unwrap();
-    assert_eq!(Scan::open(&d, Limits::default()).err(), counted);
-    // More pages than passages cannot be: every page kept has one at least.
-    let d = committed(&[page("a", &["x"]), page("b", &["y"])]);
-    let file = d.join("passages.bin");
-    let mut bytes = std::fs::read(&file).unwrap();
-    bytes[24..32].copy_from_slice(&1_u64.to_le_bytes());
-    std::fs::write(&file, bytes).unwrap();
-    let pages = Some(Error::Corrupt("more pages than passages"));
-    assert_eq!(Scan::open(&d, Limits::default()).err(), pages);
-}
-
-#[test]
 fn a_store_whose_limit_cannot_hold_an_empty_file_is_refused_at_once() {
     let s = |store_bytes| Settings {
         limits: Limits {
@@ -710,7 +590,7 @@ fn a_store_whose_limit_cannot_hold_an_empty_file_is_refused_at_once() {
         },
         ..Settings::default()
     };
-    for too_small in [0, 31] {
+    for too_small in [0, 119] {
         // A place that does not exist yet: refused before anything is made there.
         let parent = dir();
         let d = parent.join("not made");
@@ -718,15 +598,18 @@ fn a_store_whose_limit_cannot_hold_an_empty_file_is_refused_at_once() {
             Writer::open(&d, &s(too_small)).err(),
             Some(Error::StoreTooLarge {
                 limit: too_small,
-                bytes: 32
+                bytes: 120
             })
         );
         assert!(!d.exists());
     }
     let d = dir();
-    Writer::open(&d, &s(32)).unwrap().commit().unwrap();
-    assert_eq!(std::fs::metadata(d.join("passages.bin")).unwrap().len(), 32);
-    assert!(Scan::open(&d, s(32).limits).is_ok() && Writer::open(&d, &s(32)).is_ok());
+    Writer::open(&d, &s(120)).unwrap().commit().unwrap();
+    assert_eq!(
+        std::fs::metadata(d.join("passages.bin")).unwrap().len(),
+        120
+    );
+    assert!(Scan::open(&d, s(120).limits).is_ok() && Writer::open(&d, &s(120)).is_ok());
 }
 
 #[test]
@@ -742,7 +625,8 @@ fn a_passage_too_long_is_named_by_its_place_in_its_page_whoever_finds_it() {
         bytes: 6,
         passage: 1,
     });
-    assert_eq!(Scan::open(&d, limits).err(), named);
+    let read = Scan::open(&d, limits).and_then(|scan| scan.pages());
+    assert_eq!(read.err(), named);
     assert_eq!(
         Writer::open(
             &d,
@@ -850,9 +734,45 @@ fn a_limit_of_zero_that_would_refuse_everything_is_refused_when_the_store_opens(
         ..Limits::default()
     };
     // The page of this store has a title: it is the title that is refused.
-    let refused = Scan::open(&d, limits).err();
+    let refused = Scan::open(&d, limits).and_then(|scan| scan.pages()).err();
     assert!(
         matches!(refused, Some(Error::TitleTooLong { limit: 0, .. })),
         "{refused:?}"
     );
+}
+
+#[test]
+fn a_commit_whose_lists_pass_the_stores_size_is_refused_and_the_store_stays() {
+    let d = committed(&[page("a", &["one"])]);
+    let one = std::fs::metadata(d.join("passages.bin")).unwrap().len() as usize;
+    let two = {
+        let d = committed(&[page("a", &["one"]), page("b", &["two"])]);
+        std::fs::metadata(d.join("passages.bin")).unwrap().len() as usize
+    };
+    // One byte short of the file with both pages: the second page's own
+    // rows and text fit, its lists do not, and only a commit knows it.
+    let limits = Limits {
+        store_bytes: two - 1,
+        ..Limits::default()
+    };
+    let settings = Settings {
+        limits,
+        ..Settings::default()
+    };
+    let mut w = Writer::open(&d, &settings).unwrap();
+    w.replace(page("b", &["two"])).unwrap();
+    let over = Error::StoreTooLarge {
+        limit: two - 1,
+        bytes: two,
+    };
+    assert_eq!(w.commit().err(), Some(over));
+    assert_eq!(
+        std::fs::metadata(d.join("passages.bin")).unwrap().len() as usize,
+        one
+    );
+    assert_eq!(urls(&open(&d)), ["a"]);
+    // The writer goes on: with the page taken out, the commit passes.
+    w.remove("b").unwrap();
+    w.commit().unwrap();
+    assert_eq!(urls(&open(&d)), ["a"]);
 }

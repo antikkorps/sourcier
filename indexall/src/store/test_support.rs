@@ -94,3 +94,14 @@ pub fn committed(d: &Path, pages: &[Page]) -> Vec<u8> {
     w.commit().unwrap();
     std::fs::read(d.join(FILE)).unwrap()
 }
+
+/// The same pages as a writer of format 1 left them: what a store written
+/// before format 2 still holds.
+pub fn committed_v1(d: &Path, pages: &[Page]) -> Vec<u8> {
+    let live: Vec<&Page> = pages.iter().collect();
+    let size = |p: &&Page| super::format::size(p).unwrap();
+    let bytes = super::format::HEADER + live.iter().map(size).sum::<usize>();
+    let file = super::format::encode(&live, crate::Accents::Fold, bytes).unwrap();
+    std::fs::write(d.join(FILE), &file).unwrap();
+    file
+}

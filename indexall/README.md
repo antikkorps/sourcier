@@ -29,6 +29,10 @@ assert_eq!(found[0].page.title, "Varnelle");
 # Ok::<(), indexall::Error>(())
 ```
 
+Opening a store reads a header, whatever the store's size; a search reads
+the lists of its words and the hits it gives. `Scan::pages` reads every
+page, and `Scan::verify` checks the whole file, which opening does not.
+
 The ranking alone, on passages handed to it:
 
 ```rust

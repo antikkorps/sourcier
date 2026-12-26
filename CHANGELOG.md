@@ -4,6 +4,27 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- **A store is opened without being read.** `passages.bin` is written in
+  format 2: beside the texts, a dictionary and, per word, the passages that
+  hold it and where. Opening reads a header of 120 bytes whatever the
+  store's size, and a search reads the lists of its words and the hits it
+  gives; a phrase is answered from the lists. The hits, their scores and
+  their order are unchanged. A store in format 1 is still read, and written
+  in format 2 at its next commit (#87). What changes for a caller of
+  `indexall`:
+  - a hit owns what it shows: `Found` and `Counted` have no lifetime, and
+    `Found::page` is a `Source` (URL, title, time, hash) without the page's
+    other passages;
+  - `Scan::pages` reads every page and returns a `Result`; `Scan::counts`
+    gives the numbers of pages and passages from the header;
+  - `Scan::verify` checks the whole file, which opening no longer does: a
+    damaged file is refused there, or where a search reads the damage,
+    never by a panic. A URL, a title or a passage over the reader's limits
+    is refused when it is read, not at opening;
+  - a commit builds the lists, so it takes longer and the file is about
+    half as large again; a store whose lists pass its size limit is
+    refused by `Writer::commit`, with nothing written.
+
 - `Writer::remove` returns a `Result`: an empty address or one over the
   limit is refused as it is when a page is given, where it was taken in
   silence. A limit of zero that nothing could pass (`hits`, `query_bytes`,

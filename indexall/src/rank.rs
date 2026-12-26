@@ -73,7 +73,7 @@ fn check(passages: &[&str], hits: usize, settings: &Settings) -> Result<(), Erro
 /// Puts a hit among the best kept. Passages come in reading order, so at
 /// equal scores the one already kept stays ahead, and the last is dropped:
 /// both keys are compared before anything is dropped.
-fn keep(best: &mut Vec<Hit>, hit: Hit, hits: usize) {
+pub(crate) fn keep(best: &mut Vec<Hit>, hit: Hit, hits: usize) {
     let at = best.partition_point(|kept| kept.score >= hit.score);
     if at < hits {
         best.insert(at, hit);
