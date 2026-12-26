@@ -4,6 +4,14 @@ What a user or contributor would notice, newest first.
 
 ## Unreleased
 
+- **A search has a limit of work**, `Limits::work` (10,000,000 by default):
+  what it will read of the store's lists is known from the dictionary, and
+  over the limit it is refused before it reads them, `Error::TooMuchWork`
+  saying the limit and the work. The spec's promise that a common word is
+  "answered within the time rule or refused, not left to run" now has its
+  rule (#76). A caller that builds a `Limits` field by field has one more
+  field to give.
+
 - **A store is opened without being read.** `passages.bin` is written in
   format 2: beside the texts, a dictionary and, per word, the passages that
   hold it and where. Opening reads a header of 120 bytes whatever the

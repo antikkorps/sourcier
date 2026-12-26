@@ -25,6 +25,9 @@ mod shown;
 #[cfg(test)]
 mod tests;
 mod verify;
+mod work;
+#[cfg(test)]
+mod work_tests;
 
 pub(crate) use build::encode;
 pub(crate) use head::{HEAD, size};

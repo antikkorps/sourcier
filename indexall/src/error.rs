@@ -49,6 +49,12 @@ pub enum Error {
         limit: usize,
         bytes: usize,
     },
+    /// A search would read more of the store's lists than the caller
+    /// allows: refused before it reads them.
+    TooMuchWork {
+        limit: usize,
+        work: usize,
+    },
     /// Another writer holds the store.
     WriterBusy,
     /// Nothing was ever committed there.
@@ -140,6 +146,10 @@ impl Error {
                     "the store would take {bytes} bytes, over the limit of {limit}"
                 )
             }
+            TooMuchWork { limit, work } => write!(
+                f,
+                "the search's work would be {work}, over the limit of {limit}"
+            ),
             WriterBusy => f.write_str("another writer holds the store"),
             NoStore => f.write_str("nothing was ever committed to this store"),
             Corrupt(why) => write!(f, "the store's file cannot be read: {why}"),

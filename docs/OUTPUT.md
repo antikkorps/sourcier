@@ -323,7 +323,7 @@ the last committed state, which is always whole.
 | 0 | Success |
 | 1 | File, clock, output or store failure |
 | 2 | Incorrect command, argument, input URL syntax or limit |
-| 3 | The page was not accepted. This includes policy refusals, size limits, unacceptable status, media type, headers or encoding, and invalid page bytes. |
+| 3 | The page was not accepted. This includes policy refusals, size limits, unacceptable status, media type, headers or encoding, and invalid page bytes. Also a store or a search over one of the store's limits: a search whose work passes the limit is refused before it reads the store's lists. |
 | 4 | Network failure, including empty resolution, DNS, connection, TLS, timeout or malformed HTTP framing |
 
 Robots failures use the underlying cause. An unsendable request and

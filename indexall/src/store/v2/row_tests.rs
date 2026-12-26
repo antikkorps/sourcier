@@ -10,7 +10,7 @@ use crate::{Accents, Error, Limits};
 
 /// Two pages of one passage, both the one word "one": the lists are six
 /// bytes, who holds it (0 once, the next once) then where (0 and 0).
-fn twice() -> (Vec<u8>, Indexed) {
+pub(super) fn twice() -> (Vec<u8>, Indexed) {
     let pages = [page("a", "one"), page("b", "one")];
     let live: Vec<&Page> = pages.iter().collect();
     let bytes = encode(&live, Accents::Fold).unwrap();
@@ -18,14 +18,14 @@ fn twice() -> (Vec<u8>, Indexed) {
     (bytes, index)
 }
 
-fn changed(part: Part, at: usize, to: &[u8]) -> Indexed {
+pub(super) fn changed(part: Part, at: usize, to: &[u8]) -> Indexed {
     let (mut bytes, index) = twice();
     let at = index.head.start(part) as usize + at;
     bytes[at..at + to.len()].copy_from_slice(to);
     Indexed::memory(bytes, Limits::default()).unwrap()
 }
 
-fn searched(index: &Indexed) -> Result<usize, Error> {
+pub(super) fn searched(index: &Indexed) -> Result<usize, Error> {
     let found = index.search(&[vec!["one".to_string()]], false, 5, Each::Passage)?;
     Ok(found.len())
 }

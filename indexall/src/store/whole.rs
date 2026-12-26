@@ -48,6 +48,12 @@ impl Whole {
         self.read.len()
     }
 
+    /// What a search costs here, whatever it asks: every word of every
+    /// passage is read.
+    pub(crate) fn work(&self) -> usize {
+        self.read.iter().map(Vec::len).sum()
+    }
+
     /// The best `hits` passages for these clauses, by reading every one.
     pub(crate) fn search(
         &self,

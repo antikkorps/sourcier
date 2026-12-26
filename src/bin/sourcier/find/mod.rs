@@ -50,6 +50,7 @@ fn store(e: Error) -> Failure {
         | UrlTooLong { .. }
         | TitleTooLong { .. }
         | StoreTooLarge { .. }
+        | TooMuchWork { .. }
         | InvalidPage(_)
         | Overflow => 3,
         _ => 1,
@@ -67,6 +68,7 @@ fn searched(e: Error) -> Failure {
     use Error::*;
     match e {
         PassageTooLong { .. } | UrlTooLong { .. } | TitleTooLong { .. } => store(e),
+        TooMuchWork { .. } => store(e),
         Corrupt(_) | Io { .. } => store(e),
         _ => asked(e),
     }

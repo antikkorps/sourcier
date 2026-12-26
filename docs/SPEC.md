@@ -865,7 +865,7 @@ What the plan of this stage starts from:
    give the same files, byte for byte.
 7. **Bounded**: a query has a limit on its bytes and on its words; a word
    held by most passages is answered within the stage's time rule or
-   refused, not left to run.
+   refused, not left to run ("The time rule", below).
 
 #### The rules of the scan (first part of 4c; decided on the plan of issue 53)
 
@@ -944,8 +944,8 @@ Both are compared before any passage is dropped from the best kept, never
 after. At most a given number of hits is returned, 100 at most by default.
 
 **Limits** are the caller's, with defaults, as everywhere here: a query's
-bytes and words, the hits asked for, a passage's bytes (240) and the number
-of passages a scan accepts (100,000). Going over one is an error that names
+bytes and words, the hits asked for, a passage's bytes (240), the number of
+passages a scan accepts (100,000) and the work of a search (below). Going over one is an error that names
 the limit and the size.
 
 **The store, as built.** One directory holds one file, `passages.bin`, and
@@ -1014,6 +1014,32 @@ recover. The size of the lists is known once they are built: a page whose
 own rows and texts would pass the store's size is refused when it is
 given, and a store whose lists pass it is refused by the commit, with
 nothing written.
+
+**The time rule** (decided on issue 76). What a search will read of the
+lists is known before it reads them: the dictionary gives, per word, how
+many passages hold it and the size of its list of places. The work of a
+search is the number of passages in the lists of its words, plus, for the
+words of a phrase, the bytes of their lists of places (a place is a byte,
+or more). A word read twice is counted twice: the same clause given twice
+is one clause, a word twice in a phrase is read twice. A phrase one of
+whose words the store does not hold reads no list; nor does a search that
+asks for every clause when the store does not hold one of them: it
+answers nothing, whatever the limit. A search whose work passes the
+caller's limit (10,000,000 by default) is refused before a list is read,
+with an error that says the limit and the work; the query's own limits
+and the number of hits are checked first. In format 2, with the other
+defaults (32 words, 100,000 passages), no query of single words reaches
+it: it bounds phrases of common words and callers who raise the other
+limits. The lookups in the dictionary come before the refusal: a few rows
+a word, each read for no more bytes than the word asked has, plus one. A
+row whose list is not between two and ten bytes a passage, what two
+numbers take, is refused as damaged: no row makes a search read what the
+rule did not count, beyond that factor.
+
+A store in format 1 is read whole when it is opened and every passage is
+read at each search, whatever is asked: its work is the number of words
+of all its passages, and a store past the limit refuses every search
+until a commit writes it in format 2.
 
 **Format 1.** A file written before format 2 (a header of 32 bytes, then
 each page with its passages, texts preceded by their length) is still

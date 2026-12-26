@@ -158,7 +158,13 @@ impl Scan {
         let (clauses, all) = (query.clauses(), mode == Match::All);
         match &self.how {
             How::Lists(index) => index.counted(&index.search(clauses, all, hits, each)?),
-            How::Whole(whole) => Ok(whole.counted(&whole.search(clauses, all, hits, each)?)),
+            How::Whole(whole) => {
+                let (limit, work) = (self.settings.limits.work, whole.work());
+                if work > limit {
+                    return Err(Error::TooMuchWork { limit, work });
+                }
+                Ok(whole.counted(&whole.search(clauses, all, hits, each)?))
+            }
         }
     }
 }
