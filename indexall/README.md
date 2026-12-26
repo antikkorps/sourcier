@@ -29,6 +29,13 @@ assert_eq!(found[0].page.title, "Varnelle");
 # Ok::<(), indexall::Error>(())
 ```
 
+A writer is opened with `Settings`, the accent rule and the limits: the
+first commit fixes the store's rule, and a store written under the other
+is refused. A reader is opened with `Limits` only and takes the store's
+rule. A `Page` is trusted: the store checks its shape (address, digest's
+form, passages in order and as long as their offsets say) and cannot check
+that the digest and the offsets are those of the page that was read.
+
 Opening a store reads a header, whatever the store's size; a search reads
 the lists of its words and the hits it gives. `Scan::pages` reads every
 page, and `Scan::verify` checks the whole file, which opening does not.

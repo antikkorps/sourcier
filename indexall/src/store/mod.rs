@@ -28,6 +28,13 @@ pub use scan::{Counted, Each, Found, Scan, Source};
 pub use writer::Writer;
 
 /// A page as it was read, with its passages in reading order.
+///
+/// A store checks what it can see: an address that is not empty, a digest
+/// of 64 lower-case hexadecimal digits, passages that are not empty, in
+/// order, each as long as its offsets say. It never sees the page's bytes
+/// nor its extracted text, so it **trusts the caller** that the digest is
+/// that of the bytes read and that each passage is the slice of the
+/// extracted text its offsets name. Whoever reads a hit relies on both.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
     /// Where it was read: any non-empty text, compared byte for byte.
