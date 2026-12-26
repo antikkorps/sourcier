@@ -71,10 +71,13 @@ impl Query {
     /// Whether these rules are the ones the query was read by, and its size
     /// within their limits: a query is not ranked under other rules.
     pub(crate) fn fits(&self, settings: &Settings) -> Result<(), Error> {
-        if self.accents != settings.accents {
-            return Err(Error::RulesDiffer);
+        // The limits first, as when it was read (docs/SPEC.md, "A query"):
+        // a query over one is that limit's error, whatever else is wrong.
+        sized(self.bytes, self.words, &settings.limits)?;
+        match self.accents == settings.accents {
+            true => Ok(()),
+            false => Err(Error::RulesDiffer),
         }
-        sized(self.bytes, self.words, &settings.limits)
     }
 }
 

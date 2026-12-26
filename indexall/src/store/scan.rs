@@ -96,8 +96,10 @@ impl Scan {
         hits: usize,
         each: Each,
     ) -> Result<Vec<Counted<'_>>, Error> {
-        check_hits(hits, &self.settings)?;
+        // The query's limits are checked before anything else, the number
+        // of hits asked included (docs/SPEC.md, "A query").
         let query = Query::parse(text, mode, &self.settings)?;
+        check_hits(hits, &self.settings)?;
         let number = |w: &String| self.known.get(w).copied().unwrap_or(NOWHERE);
         let numbers = |c: &Vec<String>| c.iter().map(number).collect();
         let clauses: Vec<Vec<u32>> = query.clauses().iter().map(numbers).collect();

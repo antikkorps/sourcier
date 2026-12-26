@@ -762,3 +762,28 @@ fn a_passage_too_long_is_named_by_its_place_in_its_page_whoever_finds_it() {
     .unwrap();
     assert_eq!(w.replace(pages[1].clone()).err(), named);
 }
+
+#[test]
+fn a_search_over_a_query_limit_says_so_before_it_looks_at_the_hits() {
+    // docs/SPEC.md, "A query": its limits are checked before anything else.
+    let d = committed(&[page("u", &["comet sun"])]);
+    let scan = open(&d);
+    let long = "comet ".repeat(200);
+    let found = scan.search(&long, Match::Any, 0).err();
+    assert_eq!(
+        found,
+        Some(Error::QueryTooLong {
+            limit: 1024,
+            bytes: 1200
+        })
+    );
+    let many = "a ".repeat(40);
+    let found = scan.search(many.trim(), Match::Any, 0).err();
+    assert_eq!(
+        found,
+        Some(Error::TooManyWords {
+            limit: 32,
+            words: 40
+        })
+    );
+}

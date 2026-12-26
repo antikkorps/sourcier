@@ -18,9 +18,7 @@ passages on disk and ranks them for a query of words, by a formula written
 in [the spec](docs/SPEC.md) and computed in whole numbers: the same passages
 and the same query give the same order and the same scores on every machine.
 
-Not there yet: one command that takes a question and a site and returns the
-best passages. The two halves exist; joining them is the next step. PDF
-files are not read yet either.
+Not there yet: PDF files are not read.
 
 ## Use
 

@@ -302,3 +302,35 @@ fn words_and_phrases_of_one_query_are_each_counted_under_their_own_clause() {
     .unwrap();
     assert_eq!(all.iter().map(|h| h.passage).collect::<Vec<_>>(), [2]);
 }
+
+#[test]
+fn a_query_over_a_limit_is_the_limit_s_error_before_any_other() {
+    // docs/SPEC.md, "A query": its limits are "checked before anything
+    // else". Read under wide limits and another accent rule, then ranked
+    // under narrow ones: the limit speaks first, not the rule.
+    let wide = Settings {
+        accents: indexall::Accents::Keep,
+        ..Settings::default()
+    };
+    let query = Query::parse("comet sun lake", Match::Any, &wide).unwrap();
+    let mut narrow = Settings::default();
+    narrow.limits.query_words = 2;
+    assert_eq!(
+        rank(&FOUR, &query, 1, &narrow),
+        Err(Error::TooManyWords { limit: 2, words: 3 })
+    );
+    narrow.limits.query_words = 32;
+    narrow.limits.query_bytes = 5;
+    assert_eq!(
+        rank(&FOUR, &query, 0, &narrow),
+        Err(Error::QueryTooLong {
+            limit: 5,
+            bytes: 14
+        })
+    );
+    // Within the limits, the other rule is still refused.
+    assert_eq!(
+        rank(&FOUR, &query, 1, &Settings::default()),
+        Err(Error::RulesDiffer)
+    );
+}
